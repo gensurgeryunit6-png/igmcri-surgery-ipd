@@ -402,6 +402,41 @@ do $$ begin if (select count(*) from public.leave_requests) <> 2 then raise exce
 select pg_temp.expect_error($q$select 1 from public.duty_reports limit 1; insert into public.duty_reports (unit_id, duty_date, shift, handover) select unit6, current_date, 'day', 'x' from ctx$q$, 'row-level security');
 reset role;
 
+-- 15b. Stage 2 OT: booking details carry to the list, final list locks them, actual times, utilisation
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b2');
+insert into public.surgery_waitlist (patient_id, unit_id, list_type, planned_procedure, expected_duration_min, blood_units, equipment, implants_needed, investigations_pending)
+  select (select id from public.patients where uhid = 'TEST-0004'), unit6, 'major', 'Open hernioplasty', 90, 1, 'Diathermy, retractors', 'Prolene mesh 15x15 cm', 'ECG' from ctx;
+insert into public.ot_lists (unit_id, service, list_date, ot_room, planned_start, planned_end) select unit6, 'major', current_date + 1, 'OT 5', '09:00', '13:00' from ctx;
+select public.add_booking_to_list((select id from public.ot_lists where ot_room = 'OT 5'), (select id from public.surgery_waitlist where planned_procedure = 'Open hernioplasty'));
+do $$ begin
+  if (select expected_duration_min || '/' || blood_units || '/' || implants_needed from public.ot_cases where procedure = 'Open hernioplasty') <> '90/1/Prolene mesh 15x15 cm'
+  then raise exception 'booking details not carried to the case'; end if;
+  if (select investigations_pending from public.v_waiting_list where planned_procedure = 'Open hernioplasty') <> 'ECG' then raise exception 'waiting view missing new columns'; end if;
+end $$;
+update public.ot_lists set status = 'final' where ot_room = 'OT 5';
+select pg_temp.expect_error($q$update public.ot_cases set equipment = 'Laparoscopy tower' where procedure = 'Open hernioplasty'$q$, 'final');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+select public.set_ot_case_times((select id from public.ot_cases where procedure = 'Open hernioplasty'), '09:15', null);
+select public.set_ot_case_outcome((select id from public.ot_cases where procedure = 'Open hernioplasty'), 'done', null, '{"end_time":"11:15"}');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c3');
+select pg_temp.expect_error($q$select public.set_ot_case_times((select id from public.ot_cases where procedure = 'Open hernioplasty'), '09:00', '10:00')$q$, 'returned no rows');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b2');
+do $$ begin
+  if (select start_time::text || '-' || end_time::text from public.ot_cases where procedure = 'Open hernioplasty') <> '09:15:00-11:15:00' then raise exception 'case times not kept'; end if;
+  if (select utilisation_pct from public.v_stats_ot_utilisation_monthly where service = 'major' and lists_with_hours > 0
+      and month = date_trunc('month', current_date + 1)::date) <> 50 then raise exception 'utilisation should be 120 of 240 minutes = 50%%'; end if;
+  if private.minutes_between('23:30', '00:30') <> 60 then raise exception 'midnight wrap wrong'; end if;
+  if not exists (select 1 from public.v_ot_postponements_monthly where reason = 'ot time over') then raise exception 'postponement reasons missing'; end if;
+end $$;
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000d4');
+do $$ begin if exists (select 1 from public.v_stats_ot_utilisation_monthly) or exists (select 1 from public.v_ot_postponements_monthly)
+  then raise exception 'outsider can see OT statistics'; end if; end $$;
+reset role;
+
 -- 16. audit trail was written
 do $$ begin
   if (select count(*) from public.audit_logs where table_name = 'ward_round_entries') < 3 then raise exception 'audit missing'; end if;

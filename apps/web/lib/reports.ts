@@ -292,13 +292,18 @@ async function buildStatsReport(kind: 'weekly' | 'monthly', unitId: string, unit
   type A = { full_name: string | null; rounds_written: number; rounds_verified: number; opd_visits: number; dressings: number; results_entered: number; tasks_completed: number };
   type Wk = { admissions: number; discharges: number; deaths: number; emergency_admissions: number };
   const next = new Date(new Date(`${month}T06:00:00Z`).setUTCMonth(new Date(`${month}T06:00:00Z`).getUTCMonth() + 1)).toISOString().slice(0, 10);
-  const [ot, pr, oc, ac, wk] = await Promise.all([
+  type U = { service: string; lists: number; lists_with_hours: number; planned_min: number; used_min_in_planned: number; used_min: number; booked_min: number; done: number; timed: number; utilisation_pct: number | null };
+  type R = { service: string; status: string; reason: string; cases: number };
+  const [ot, pr, oc, ac, wk, ut, rs] = await Promise.all([
     q<O>(supabase.from('v_stats_ot_monthly').select('*').eq('unit_id', unitId).eq('month', month)),
     q<P>(supabase.from('v_stats_procedures_monthly').select('*').eq('unit_id', unitId).eq('month', month).order('done', { ascending: false })),
     q<Oc>(supabase.from('v_stats_occupancy_monthly').select('*').eq('unit_id', unitId).eq('month', month)),
     q<A>(supabase.from('v_stats_activity_monthly').select('*').eq('unit_id', unitId).eq('month', month).order('rounds_written', { ascending: false })),
     q<Wk>(supabase.from('v_stats_weekly').select('*').eq('unit_id', unitId).gte('week', month).lt('week', next)),
+    q<U>(supabase.from('v_stats_ot_utilisation_monthly').select('*').eq('unit_id', unitId).eq('month', month)),
+    q<R>(supabase.from('v_ot_postponements_monthly').select('*').eq('unit_id', unitId).eq('month', month).order('cases', { ascending: false })),
   ]);
+  const h = (m: number) => (m ? `${Math.floor(m / 60)} h ${m % 60} min` : '—');
   const sum = (k: keyof Wk) => wk.reduce((a, r) => a + (r[k] as number), 0);
   const svc = ['major', 'minor', 'endoscopy', 'usg'];
   return { title: 'Monthly statistics', subtitle: `${unitName} · ${monthLabel(month)}`, sections: [
@@ -307,6 +312,11 @@ async function buildStatsReport(kind: 'weekly' | 'monthly', unitId: string, unit
       note: 'Counted by the week each starts in, so weeks crossing the month boundary fall in the month they start.' },
     { heading: 'Major OT, Minor OT, Endoscopy and USG', columns: ['List', 'Listed', 'Done', 'Postponed', 'Cancelled', 'Emergency'],
       rows: svc.map((v) => { const r = ot.find((x) => x.service === v); return [SVC[v], String(r?.listed ?? 0), String(r?.done ?? 0), String(r?.postponed ?? 0), String(r?.cancelled ?? 0), String(r?.emergency ?? 0)]; }) },
+    { heading: 'OT utilisation', columns: ['List', 'Lists', 'With session hours', 'Session time', 'Time used in those sessions', 'Utilisation', 'Booked time', 'Cases done', 'Cases timed'],
+      rows: svc.map((v) => { const r = ut.find((x) => x.service === v); return [SVC[v], String(r?.lists ?? 0), String(r?.lists_with_hours ?? 0), h(r?.planned_min ?? 0), h(r?.used_min_in_planned ?? 0), r?.utilisation_pct != null ? `${r.utilisation_pct}%` : '—', h(r?.booked_min ?? 0), String(r?.done ?? 0), String(r?.timed ?? 0)]; }),
+      note: 'Utilisation = operating time recorded (start to end of each case) ÷ planned session time, for lists with session hours. Cases without both times are not counted, so record times for an accurate figure.' },
+    { heading: 'Reasons for postponement and cancellation', columns: ['List', 'Outcome', 'Reason', 'Cases'],
+      rows: rs.map((r) => [SVC[r.service] ?? r.service, r.status === 'postponed' ? 'Postponed' : 'Cancelled', r.reason.charAt(0).toUpperCase() + r.reason.slice(1), String(r.cases)]) },
     { heading: `Procedures done · ${pr.reduce((a, r) => a + r.done, 0)}`, columns: ['List', 'Procedure', 'Number'],
       rows: pr.map((r) => [SVC[r.service] ?? r.service, r.procedure.charAt(0).toUpperCase() + r.procedure.slice(1), String(r.done)]) },
     { heading: 'Ward occupancy', columns: ['Ward', 'Beds', 'Bed-days used', 'Days', 'Occupancy'],

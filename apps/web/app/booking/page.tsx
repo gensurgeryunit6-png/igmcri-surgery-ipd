@@ -6,7 +6,7 @@ import { useSession } from '@/lib/session';
 import { supabase, friendlyError } from '@/lib/supabase';
 import { usePersonnel } from '@/lib/personnel';
 import { ageSex, fmtDate, fmtDateTime } from '@/lib/format';
-import { BOOKING_STATUS, CONTACT, CALL_OUTCOMES, PRIORITY, LATERALITY, PREOP_ITEMS, SERVICES, SESSIONS, serviceLabel, telHref, todayIst,
+import { SESSION_HOURS, BOOKING_STATUS, CONTACT, CALL_OUTCOMES, PRIORITY, LATERALITY, PREOP_ITEMS, SERVICES, SESSIONS, serviceLabel, telHref, todayIst,
   type Booking, type OtList } from '@/lib/workflow';
 
 type P = { id: string; uhid: string; full_name: string; age_years: number | null; sex: string; phone: string | null; phone_2: string | null;
@@ -154,12 +154,18 @@ const CHOICES: Record<string, [string, string][]> = {
 };
 
 function PreopChecklist({ b, can, onSave }: { b: Booking; can: boolean; onSave: (p: Partial<Booking>) => void }) {
-  const [text, setText] = useState({ imaging: b.imaging ?? '', serology: b.serology ?? '', anaesthesia_plan: b.anaesthesia_plan ?? '',
-    position: b.position ?? '', preparation: b.preparation ?? '', special_instructions: b.special_instructions ?? '' });
-  useEffect(() => setText({ imaging: b.imaging ?? '', serology: b.serology ?? '', anaesthesia_plan: b.anaesthesia_plan ?? '',
-    position: b.position ?? '', preparation: b.preparation ?? '', special_instructions: b.special_instructions ?? '' }), [b]);
+  const fromB = () => ({ imaging: b.imaging ?? '', serology: b.serology ?? '', anaesthesia_plan: b.anaesthesia_plan ?? '',
+    position: b.position ?? '', preparation: b.preparation ?? '', special_instructions: b.special_instructions ?? '',
+    investigations_pending: b.investigations_pending ?? '', expected_duration_min: b.expected_duration_min?.toString() ?? '',
+    blood_units: b.blood_units?.toString() ?? '', equipment: b.equipment ?? '', implants_needed: b.implants_needed ?? '' });
+  const [text, setText] = useState(fromB);
+  useEffect(() => setText(fromB()), [b]); // eslint-disable-line react-hooks/exhaustive-deps
   const done = PREOP_ITEMS.filter((i) => i.ok(b)).length;
-  const dirty = Object.entries(text).some(([k, v]) => v !== ((b as unknown as Record<string, string | null>)[k] ?? ''));
+  const dirty = Object.entries(fromB()).some(([k, v]) => v !== text[k as keyof typeof text]);
+  const tx = (k: keyof typeof text) => (e: { target: { value: string } }) => setText({ ...text, [k]: e.target.value });
+  const NUM = ['expected_duration_min', 'blood_units'];
+  const saveText = () => onSave(Object.fromEntries(Object.entries(text).map(([k, v]) =>
+    [k, v.trim() === '' ? null : NUM.includes(k) ? Number(v) : v.trim()])) as Partial<Booking>);
   return (
     <div className="card stack">
       <div className="spread"><h3 style={{ margin: 0 }}>Pre-op checklist</h3>
@@ -169,6 +175,7 @@ function PreopChecklist({ b, can, onSave }: { b: Booking; can: boolean; onSave: 
           <span style={{ color: b.investigations_ok ? 'var(--ok)' : 'var(--bad)' }}>{b.investigations_ok ? '✓' : '✗'} Investigations complete</span>
           {can && <button className="ghost" style={{ padding: '4px 10px' }} onClick={() => onSave({ investigations_ok: !b.investigations_ok })}>{b.investigations_ok ? 'Mark incomplete' : 'Mark complete'}</button>}
         </div>
+        {!b.investigations_ok && <div className="field"><label>Investigations pending</label><input disabled={!can} value={text.investigations_pending} onChange={tx('investigations_pending')} placeholder="e.g. ECG, chest X-ray, LFT" /></div>}
         {(['pac_status', 'physician_status', 'consent_status', 'blood_status'] as const).map((k) => {
           const item = PREOP_ITEMS.find((i) => i.k === k)!;
           return (
@@ -192,7 +199,14 @@ function PreopChecklist({ b, can, onSave }: { b: Booking; can: boolean; onSave: 
       </div>
       <div className="field"><label>Pre-op preparation</label><input disabled={!can} value={text.preparation} onChange={(e) => setText({ ...text, preparation: e.target.value })} placeholder="NPO, bowel prep, part preparation" /></div>
       <div className="field"><label>Special instructions</label><input disabled={!can} value={text.special_instructions} onChange={(e) => setText({ ...text, special_instructions: e.target.value })} /></div>
-      {can && dirty && <button onClick={() => onSave(Object.fromEntries(Object.entries(text).map(([k, v]) => [k, v.trim() || null])) as Partial<Booking>)}>Save checklist notes</button>}
+      <b className="small">For OT planning</b>
+      <div className="grid g2">
+        <div className="field"><label>Expected duration (minutes)</label><input disabled={!can} type="number" inputMode="numeric" min={5} max={1440} value={text.expected_duration_min} onChange={tx('expected_duration_min')} placeholder="e.g. 90" /></div>
+        <div className="field"><label>Blood units to reserve</label><input disabled={!can} type="number" inputMode="numeric" min={0} max={50} value={text.blood_units} onChange={tx('blood_units')} placeholder="0" /></div>
+        <div className="field"><label>Special instruments / equipment</label><input disabled={!can} value={text.equipment} onChange={tx('equipment')} placeholder="e.g. Laparoscopy tower, harmonic" /></div>
+        <div className="field"><label>Implants</label><input disabled={!can} value={text.implants_needed} onChange={tx('implants_needed')} placeholder="e.g. Prolene mesh 15×15 cm" /></div>
+      </div>
+      {can && dirty && <button onClick={saveText}>Save checklist notes</button>}
     </div>
   );
 }
@@ -211,7 +225,8 @@ function AddToList({ b, onAdded }: { b: Booking; onAdded: (listId: string) => vo
     setErr('');
     let lid = pick;
     if (pick === 'new') {
-      const r = await supabase.from('ot_lists').insert({ unit_id: s.unit!.id, service: b.list_type, list_date: nl.date, ot_room: nl.room.trim(), session: nl.session }).select('id').single();
+      const r = await supabase.from('ot_lists').insert({ unit_id: s.unit!.id, service: b.list_type, list_date: nl.date, ot_room: nl.room.trim(), session: nl.session,
+        planned_start: SESSION_HOURS[nl.session]?.[0] ?? null, planned_end: SESSION_HOURS[nl.session]?.[1] ?? null }).select('id').single();
       if (r.error) { setErr(friendlyError(r.error)); return; }
       lid = r.data.id;
     }
