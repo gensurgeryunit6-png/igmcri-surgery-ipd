@@ -9,7 +9,10 @@ import { fmtDate, fmtDateTime } from '@/lib/format';
 import { downloadXlsx, type Report } from '@/lib/reports';
 import { ReportView } from '@/components/ReportView';
 import { IntraOpForm, blankIntraOp, type IntraOp } from '@/components/IntraOpNote';
-import { CASE_STATUS, LATERALITY, SESSIONS, serviceLabel, isReportService, loadOtList, caseWho, type OtCase, type OtList, type WaitRow } from '@/lib/workflow';
+import { CASE_STATUS, LATERALITY, SESSIONS, serviceLabel, isReportService, loadOtList, caseWho, preopMissing, minutesBetween, fmtMinutes, hm, type Booking, type OtCase, type OtList, type WaitRow } from '@/lib/workflow';
+
+type Prep = Pick<Booking, 'id' | 'preop_ready' | 'investigations_ok' | 'pac_status' | 'physician_status' | 'consent_status' | 'blood_status' | 'investigations_pending'>;
+const nowIst = () => new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
 
 export default function OtListPage() { return <Suspense><OtListView /></Suspense>; }
 
@@ -19,7 +22,7 @@ function OtListView() {
   const people = usePersonnel(s.unit?.id);
   const [list, setList] = useState<OtList | null>(null);
   const [cases, setCases] = useState<OtCase[]>([]);
-  const [ready, setReady] = useState<Record<string, boolean>>({});
+  const [prep, setPrep] = useState<Record<string, Prep>>({});
   const [err, setErr] = useState('');
   const [mode, setMode] = useState<'' | 'add' | 'manual' | 'print'>('');
   const can = s.can('ot.prepare');
@@ -30,8 +33,9 @@ function OtListView() {
       setList(r.list); setCases(r.cases);
       const bids = r.cases.map((c) => c.booking_id).filter(Boolean) as string[];
       if (bids.length) {
-        const { data } = await supabase.from('surgery_waitlist').select('id, preop_ready').in('id', bids);
-        setReady(Object.fromEntries((data ?? []).map((x: { id: string; preop_ready: boolean }) => [x.id, x.preop_ready])));
+        const { data } = await supabase.from('surgery_waitlist')
+          .select('id, preop_ready, investigations_ok, pac_status, physician_status, consent_status, blood_status, investigations_pending').in('id', bids);
+        setPrep(Object.fromEntries(((data ?? []) as Prep[]).map((x) => [x.id, x])));
       }
     } catch (e) { setErr(friendlyError(e)); }
   }, [id]);
@@ -58,7 +62,7 @@ function OtListView() {
   };
 
   if (mode === 'print') {
-    const r = listReport(list, cases, consultant);
+    const r = listReport(list, cases, consultant, prep);
     return (
       <div className="stack">
         <style>{`@media print { @page { size: A4 landscape; margin: 10mm; } }`}</style>
@@ -87,11 +91,13 @@ function OtListView() {
       {err && <div className="msg err">{err}</div>}
 
       {cases.length === 0 && <p className="muted">No cases yet.</p>}
-      {cases.map((c, i) => <CaseCard key={c.id} c={c} n={i + 1} ready={c.booking_id ? ready[c.booking_id] : undefined}
+      <ListSummary list={list} cases={cases} prep={prep} />
+      {cases.map((c, i) => <CaseCard key={c.id} c={c} n={i + 1} prep={c.booking_id ? prep[c.booking_id] : undefined}
         editable={editable} canOutcome={can} service={list.service}
         onUp={i > 0 ? () => move(i, -1) : undefined} onDown={i < cases.length - 1 ? () => move(i, 1) : undefined}
         onSave={(patch) => run(supabase.from('ot_cases').update(patch).eq('id', c.id))}
-        onOutcome={(st, reason, note) => run(supabase.rpc('set_ot_case_outcome', { p_case: c.id, p_status: st, p_reason: reason ?? null, p_note: note ?? {} }))} />)}
+        onOutcome={(st, reason, note) => run(supabase.rpc('set_ot_case_outcome', { p_case: c.id, p_status: st, p_reason: reason ?? null, p_note: note ?? {} }))}
+        onTimes={(a, b) => run(supabase.rpc('set_ot_case_times', { p_case: c.id, p_start: a || null, p_end: b || null }))} />)}
 
       {editable && mode === '' && (
         <div className="row">
@@ -115,7 +121,7 @@ function ListHeader({ list, editable, consultant, onSave }: { list: OtList; edit
     <div className="card">
       <div className="spread"><h2 style={{ margin: 0 }}>{serviceLabel(list.service)} · {fmtDate(list.list_date)}</h2>
         <span className={`badge ${list.status === 'final' ? 'navy' : 'warn'}`}>{list.status === 'final' ? 'Final' : 'Draft'}</span></div>
-      <div className="small muted">{SESSIONS[list.session]}{list.ot_room ? ` · ${list.ot_room}` : ''}{consultant ? ` · ${consultant}` : ''}{list.anaesthetist ? ` · Anaesthetist ${list.anaesthetist}` : ''}</div>
+      <div className="small muted">{SESSIONS[list.session]}{list.planned_start ? ` ${hm(list.planned_start)}–${hm(list.planned_end)}` : ''}{list.ot_room ? ` · ${list.ot_room}` : ''}{consultant ? ` · ${consultant}` : ''}{list.anaesthetist ? ` · Anaesthetist ${list.anaesthetist}` : ''}</div>
       {list.notes && <div className="small">{list.notes}</div>}
       {editable && <button className="ghost" style={{ marginTop: 8 }} onClick={() => setEdit(true)}>Edit list details</button>}
     </div>
@@ -131,25 +137,32 @@ function ListHeader({ list, editable, consultant, onSave }: { list: OtList; edit
         <div className="field"><label>Operating consultant</label><select value={f.consultant_person_id ?? ''} onChange={(e) => setF({ ...f, consultant_person_id: e.target.value || null })}><option value="">—</option>
           {people.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}</select></div>
         <div className="field"><label>Anaesthetist</label><input value={f.anaesthetist ?? ''} onChange={(e) => setF({ ...f, anaesthetist: e.target.value })} /></div>
+        <div className="field"><label>Session starts</label><input type="time" value={hm(f.planned_start)} onChange={(e) => setF({ ...f, planned_start: e.target.value || null })} /></div>
+        <div className="field"><label>Session ends</label><input type="time" value={hm(f.planned_end)} onChange={(e) => setF({ ...f, planned_end: e.target.value || null })} /></div>
       </div>
       <div className="field"><label>Notes</label><input value={f.notes ?? ''} onChange={(e) => setF({ ...f, notes: e.target.value })} /></div>
-      <div className="row"><button onClick={() => { onSave({ list_date: f.list_date, ot_room: f.ot_room.trim(), session: f.session, consultant_person_id: f.consultant_person_id, anaesthetist: f.anaesthetist?.trim() || null, notes: f.notes?.trim() || null }); setEdit(false); }}>Save</button>
+      <div className="row"><button onClick={() => { onSave({ list_date: f.list_date, ot_room: f.ot_room.trim(), session: f.session, consultant_person_id: f.consultant_person_id, anaesthetist: f.anaesthetist?.trim() || null, notes: f.notes?.trim() || null, planned_start: f.planned_start || null, planned_end: f.planned_end || null }); setEdit(false); }}>Save</button>
         <button className="ghost" onClick={() => setEdit(false)}>Cancel</button></div>
     </div>
   );
 }
 
-function CaseCard({ c, n, ready, editable, canOutcome, service, onUp, onDown, onSave, onOutcome }: {
-  c: OtCase; n: number; ready?: boolean; editable: boolean; canOutcome: boolean; service: string;
+function CaseCard({ c, n, prep, editable, canOutcome, service, onUp, onDown, onSave, onOutcome, onTimes }: {
+  c: OtCase; n: number; prep?: Prep; editable: boolean; canOutcome: boolean; service: string;
   onUp?: () => void; onDown?: () => void; onSave: (p: Partial<OtCase>) => void;
   onOutcome: (status: string, reason?: string, note?: Record<string, string>) => void;
+  onTimes: (start: string, end: string) => void;
 }) {
   const w = caseWho(c);
-  const [mode, setMode] = useState<'' | 'edit' | 'done' | 'postponed' | 'cancelled'>('');
+  const ready = prep?.preop_ready;
+  const missing = prep && !prep.preop_ready ? preopMissing(prep) : [];
+  const [mode, setMode] = useState<'' | 'edit' | 'done' | 'postponed' | 'cancelled' | 'times'>('');
+  const [times, setTimes] = useState({ start: hm(c.start_time), end: hm(c.end_time) });
+  useEffect(() => setTimes({ start: hm(c.start_time), end: hm(c.end_time) }), [c.start_time, c.end_time]);
   const [f, setF] = useState(c);
   const [reason, setReason] = useState('');
-  const [note, setNote] = useState({ procedure_done: c.procedure, findings: '', postop_diagnosis: '', complications: '' });
-  const [op, setOp] = useState<IntraOp>(blankIntraOp({ procedure_done: c.procedure, surgeon: c.surgeon ?? '', assistants: c.assistants ?? '', anaesthesia: c.anaesthesia ?? '', position: c.position ?? '' }));
+  const [note, setNote] = useState({ procedure_done: c.procedure, findings: '', postop_diagnosis: '', complications: '', start_time: hm(c.start_time), end_time: hm(c.end_time) });
+  const [op, setOp] = useState<IntraOp>(blankIntraOp({ procedure_done: c.procedure, surgeon: c.surgeon ?? '', assistants: c.assistants ?? '', anaesthesia: c.anaesthesia ?? '', position: c.position ?? '', start_time: hm(c.start_time), end_time: hm(c.end_time) }));
   useEffect(() => setF(c), [c]);
   const endo = isReportService(service);
   const set = (k: keyof OtCase) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value || null });
@@ -172,7 +185,12 @@ function CaseCard({ c, n, ready, editable, canOutcome, service, onUp, onDown, on
         {c.anaesthesia && <span className="badge">{c.anaesthesia}</span>}
         {c.serology && <span className="badge">Serology {c.serology}</span>}
         {c.position && <span className="badge">{c.position}</span>}
+        {c.expected_duration_min ? <span className="badge">{fmtMinutes(c.expected_duration_min)}</span> : null}
+        {c.blood_units ? <span className="badge warn">Blood {c.blood_units} u</span> : null}
       </div>
+      {c.status === 'planned' && missing.length > 0 && <div className="small" style={{ color: 'var(--bad)' }}>Pending: {missing.join(', ')}</div>}
+      {(c.equipment || c.implants_needed) && <div className="small">{c.equipment ? `Equipment: ${c.equipment}` : ''}{c.equipment && c.implants_needed ? ' · ' : ''}{c.implants_needed ? `Implant: ${c.implants_needed}` : ''}</div>}
+      {(c.start_time || c.end_time) && <div className="small">Time {hm(c.start_time) || '?'} – {hm(c.end_time) || 'ongoing'}{minutesBetween(c.start_time, c.end_time) != null ? ` (${fmtMinutes(minutesBetween(c.start_time, c.end_time))})` : ''}</div>}
       {(c.surgeon || c.assistants) && <div className="small">Surgeon {c.surgeon ?? '—'}{c.assistants ? ` · Assist ${c.assistants}` : ''}</div>}
       {c.special_requirements && <div className="small muted">Needs: {c.special_requirements}</div>}
       {c.status_reason && <div className="small muted">Reason: {c.status_reason}</div>}
@@ -189,12 +207,25 @@ function CaseCard({ c, n, ready, editable, canOutcome, service, onUp, onDown, on
       {mode === '' && (
         <div className="row" style={{ gap: 6 }}>
           {editable && c.status === 'planned' && <button className="ghost" style={{ padding: '6px 10px' }} onClick={() => setMode('edit')}>Edit</button>}
+          {canOutcome && c.status === 'planned' && !c.start_time && <button className="ghost" style={{ padding: '6px 10px' }} onClick={() => onTimes(nowIst(), '')}>Start now</button>}
+          {canOutcome && c.status !== 'postponed' && c.status !== 'cancelled' && <button className="ghost" style={{ padding: '6px 10px' }} onClick={() => setMode('times')}>Times</button>}
           {canOutcome && c.status === 'planned' && <>
             <button className="teal" style={{ padding: '6px 10px' }} onClick={() => setMode('done')}>Done</button>
             <button className="ghost" style={{ padding: '6px 10px' }} onClick={() => setMode('postponed')}>Postpone</button>
             <button className="ghost" style={{ padding: '6px 10px' }} onClick={() => setMode('cancelled')}>Cancel</button>
           </>}
           {canOutcome && ['postponed', 'cancelled'].includes(c.status) && <button className="ghost" style={{ padding: '6px 10px' }} onClick={() => onOutcome('planned')}>Put back on list</button>}
+        </div>
+      )}
+      {mode === 'times' && (
+        <div className="stack" style={{ gap: 8 }}>
+          <div className="grid g2">
+            <div className="field"><label>Actual start</label><input type="time" value={times.start} onChange={(e) => setTimes({ ...times, start: e.target.value })} /></div>
+            <div className="field"><label>Actual end</label><input type="time" value={times.end} onChange={(e) => setTimes({ ...times, end: e.target.value })} /></div>
+          </div>
+          <div className="row"><button onClick={() => { onTimes(times.start, times.end); setMode(''); }}>Save times</button>
+            <button className="ghost" onClick={() => setTimes({ ...times, end: nowIst() })}>End = now</button>
+            <button className="ghost" onClick={() => setMode('')}>Back</button></div>
         </div>
       )}
       {mode === 'edit' && (
@@ -209,8 +240,12 @@ function CaseCard({ c, n, ready, editable, canOutcome, service, onUp, onDown, on
             <div className="field"><label>Serology</label><input value={f.serology ?? ''} onChange={set('serology')} /></div>
             <div className="field"><label>Position</label><input value={f.position ?? ''} onChange={set('position')} /></div>
             <div className="field"><label>Special requirements</label><input value={f.special_requirements ?? ''} onChange={set('special_requirements')} /></div>
+            <div className="field"><label>Expected duration (min)</label><input type="number" inputMode="numeric" min={5} max={1440} value={f.expected_duration_min ?? ''} onChange={(e) => setF({ ...f, expected_duration_min: e.target.value ? Number(e.target.value) : null })} /></div>
+            <div className="field"><label>Blood units</label><input type="number" inputMode="numeric" min={0} max={50} value={f.blood_units ?? ''} onChange={(e) => setF({ ...f, blood_units: e.target.value ? Number(e.target.value) : null })} /></div>
+            <div className="field"><label>Equipment</label><input value={f.equipment ?? ''} onChange={set('equipment')} /></div>
+            <div className="field"><label>Implants</label><input value={f.implants_needed ?? ''} onChange={set('implants_needed')} /></div>
           </div>
-          <div className="row"><button onClick={() => { onSave({ procedure: f.procedure, diagnosis: f.diagnosis, laterality: f.laterality, surgeon: f.surgeon, assistants: f.assistants, anaesthesia: f.anaesthesia, serology: f.serology, position: f.position, special_requirements: f.special_requirements }); setMode(''); }}>Save</button>
+          <div className="row"><button onClick={() => { onSave({ procedure: f.procedure, diagnosis: f.diagnosis, laterality: f.laterality, surgeon: f.surgeon, assistants: f.assistants, anaesthesia: f.anaesthesia, serology: f.serology, position: f.position, special_requirements: f.special_requirements, expected_duration_min: f.expected_duration_min, blood_units: f.blood_units, equipment: f.equipment, implants_needed: f.implants_needed }); setMode(''); }}>Save</button>
             <button className="ghost" onClick={() => setMode('')}>Cancel</button></div>
         </div>
       )}
@@ -228,6 +263,10 @@ function CaseCard({ c, n, ready, editable, canOutcome, service, onUp, onDown, on
           <div className="field"><label>Findings</label><textarea value={note.findings} onChange={(e) => setNote({ ...note, findings: e.target.value })} style={{ minHeight: 60 }} /></div>
           <div className="field"><label>{endo ? 'Impression' : 'Post-op diagnosis'}</label><input value={note.postop_diagnosis} onChange={(e) => setNote({ ...note, postop_diagnosis: e.target.value })} /></div>
           <div className="field"><label>Complications</label><input value={note.complications} onChange={(e) => setNote({ ...note, complications: e.target.value })} placeholder="None" /></div>
+          <div className="grid g2">
+            <div className="field"><label>Start time</label><input type="time" value={note.start_time} onChange={(e) => setNote({ ...note, start_time: e.target.value })} /></div>
+            <div className="field"><label>End time</label><input type="time" value={note.end_time} onChange={(e) => setNote({ ...note, end_time: e.target.value })} /></div>
+          </div>
           {!endo && <p className="small muted" style={{ margin: 0 }}>For an admitted patient this also records the surgery, so the post-op day count starts once a Consultant verifies the date.</p>}
           <div className="row"><button className="teal" disabled={!note.procedure_done.trim()} onClick={() => { onOutcome('done', undefined, note); setMode(''); }}>Save {endo ? 'report' : 'operation note'}</button>
             <button className="ghost" onClick={() => setMode('')}>Back</button></div>
@@ -311,19 +350,47 @@ function ManualCase({ list, onDone }: { list: OtList; onDone: () => void }) {
   );
 }
 
-function listReport(l: OtList, cases: OtCase[], consultant?: string): Report {
+/** One-glance summary for the person running the list: time booked, work-up gaps, equipment, implants and blood. */
+function ListSummary({ list, cases, prep }: { list: OtList; cases: OtCase[]; prep: Record<string, Prep> }) {
+  const active = cases.filter((c) => c.status === 'planned' || c.status === 'done');
+  if (!active.length) return null;
+  const session = minutesBetween(list.planned_start, list.planned_end);
+  const booked = active.reduce((a, c) => a + (c.expected_duration_min ?? 0), 0);
+  const incomplete = cases.filter((c) => c.status === 'planned' && c.booking_id && prep[c.booking_id] && !prep[c.booking_id].preop_ready).length;
+  const needs = active.filter((c) => c.equipment || c.implants_needed || c.blood_units).length;
+  const blood = active.reduce((a, c) => a + (c.blood_units ?? 0), 0);
+  return (
+    <div className={`msg small ${session != null && booked > session ? 'err' : 'info'}`}>
+      {active.length} case{active.length === 1 ? '' : 's'} · booked {fmtMinutes(booked) || '0 min'}{session != null ? ` of ${fmtMinutes(session)}` : ''}
+      {incomplete ? ` · ${incomplete} with work-up incomplete` : ''}{needs ? ` · ${needs} need equipment, implant or blood` : ''}{blood ? ` · ${blood} unit${blood === 1 ? '' : 's'} blood` : ''}
+    </div>
+  );
+}
+
+function listReport(l: OtList, cases: OtCase[], consultant: string | undefined, prep: Record<string, Prep>): Report {
   const active = cases.filter((c) => !['postponed', 'cancelled'].includes(c.status));
   const off = cases.filter((c) => ['postponed', 'cancelled'].includes(c.status));
+  const missing = (c: OtCase) => (c.booking_id && prep[c.booking_id] && !prep[c.booking_id].preop_ready ? preopMissing(prep[c.booking_id]) : []);
   const row = (c: OtCase, i: number) => {
     const w = caseWho(c);
     return [String(i + 1), w.name, w.ageSex, w.id, c.diagnosis ?? '', `${c.procedure}${c.laterality && c.laterality !== 'na' ? ` (${LATERALITY[c.laterality]})` : ''}`,
-      c.anaesthesia ?? '', c.serology ?? '', c.position ?? '', [c.surgeon, c.assistants].filter(Boolean).join(' / '), c.special_requirements ?? ''];
+      c.anaesthesia ?? '', c.serology ?? '', c.position ?? '', [c.surgeon, c.assistants].filter(Boolean).join(' / '),
+      fmtMinutes(c.expected_duration_min), c.blood_units ? `${c.blood_units} u` : '',
+      [c.special_requirements, c.equipment, c.implants_needed && `Implant: ${c.implants_needed}`].filter(Boolean).join('; ')];
   };
+  const session = minutesBetween(l.planned_start, l.planned_end);
+  const booked = active.reduce((a, c) => a + (c.expected_duration_min ?? 0), 0);
+  const needs = active.filter((c) => c.equipment || c.implants_needed || c.blood_units);
+  const gaps = active.filter((c) => c.status === 'planned' && missing(c).length);
   return {
     title: `${serviceLabel(l.service).toUpperCase()} LIST`,
-    subtitle: `${fmtDate(l.list_date)} · ${SESSIONS[l.session]}${l.ot_room ? ` · ${l.ot_room}` : ''}${consultant ? ` · Consultant: ${consultant}` : ''}${l.anaesthetist ? ` · Anaesthetist: ${l.anaesthetist}` : ''}${l.status === 'draft' ? ' · DRAFT' : ''}`,
+    subtitle: `${fmtDate(l.list_date)} · ${SESSIONS[l.session]}${l.planned_start ? ` ${hm(l.planned_start)}–${hm(l.planned_end)}` : ''}${l.ot_room ? ` · ${l.ot_room}` : ''}${consultant ? ` · Consultant: ${consultant}` : ''}${l.anaesthetist ? ` · Anaesthetist: ${l.anaesthetist}` : ''}${l.status === 'draft' ? ' · DRAFT – not yet approved' : ''}`,
     sections: [
-      { heading: `Cases · ${active.length}`, columns: ['No', 'Patient', 'Age/Sex', 'IP/OP', 'Diagnosis', 'Procedure', 'Anaesthesia', 'Serology', 'Position', 'Surgeon / Assistants', 'Remarks'], rows: active.map(row), note: l.notes ?? undefined },
+      { heading: `Cases · ${active.length}${booked ? ` · booked ${fmtMinutes(booked)}${session != null ? ` of ${fmtMinutes(session)}` : ''}` : ''}`,
+        columns: ['No', 'Patient', 'Age/Sex', 'IP/OP', 'Diagnosis', 'Procedure', 'Anaesthesia', 'Serology', 'Position', 'Surgeon / Assistants', 'Duration', 'Blood', 'Remarks / equipment'], rows: active.map(row), note: l.notes ?? undefined },
+      ...(gaps.length ? [{ heading: 'Pre-op work-up incomplete', columns: ['Patient', 'Procedure', 'Pending'], rows: gaps.map((c) => [caseWho(c).name, c.procedure, missing(c).join(', ')]) }] : []),
+      ...(needs.length ? [{ heading: 'Equipment, implants and blood to arrange', columns: ['Patient', 'Procedure', 'Equipment', 'Implant', 'Blood'],
+        rows: needs.map((c) => [caseWho(c).name, c.procedure, c.equipment ?? '', c.implants_needed ?? '', c.blood_units ? `${c.blood_units} u` : '']) }] : []),
       ...(off.length ? [{ heading: 'Postponed or cancelled', columns: ['Patient', 'Procedure', 'Status', 'Reason'], rows: off.map((c) => [caseWho(c).name, c.procedure, CASE_STATUS[c.status], c.status_reason ?? '']) }] : []),
     ],
   };

@@ -6,7 +6,7 @@ import { useSession } from '@/lib/session';
 import { supabase, friendlyError } from '@/lib/supabase';
 import { useLive, must } from '@/lib/data';
 import { fmtDate } from '@/lib/format';
-import { SERVICES, SESSIONS, todayIst, type OtList } from '@/lib/workflow';
+import { SERVICES, SESSIONS, SESSION_HOURS, hm, todayIst, type OtList } from '@/lib/workflow';
 import { OtGenerator } from '@/components/OtGenerator';
 
 type Row = OtList & { ot_cases: { status: string }[] };
@@ -35,7 +35,8 @@ function OtLists() {
   const create = async () => {
     if (!nl) return;
     setErr('');
-    const { data, error } = await supabase.from('ot_lists').insert({ unit_id: unitId, service, list_date: nl.date, ot_room: nl.room.trim(), session: nl.session }).select('id').single();
+    const { data, error } = await supabase.from('ot_lists').insert({ unit_id: unitId, service, list_date: nl.date, ot_room: nl.room.trim(), session: nl.session,
+      planned_start: SESSION_HOURS[nl.session]?.[0] ?? null, planned_end: SESSION_HOURS[nl.session]?.[1] ?? null }).select('id').single();
     if (error) setErr(friendlyError(error)); else router.push(`/ot-list/?id=${data.id}`);
   };
 
@@ -74,7 +75,7 @@ function OtLists() {
             <Link key={l.id} href={`/ot-list/?id=${l.id}`} className="mcard">
               <div className="spread"><b>{fmtDate(l.list_date)}{l.list_date === today ? ' · Today' : ''}</b>
                 <span className={`badge ${l.status === 'final' ? 'navy' : 'warn'}`}>{l.status === 'final' ? 'Final' : 'Draft'}</span></div>
-              <div className="small muted">{SESSIONS[l.session]}{l.ot_room ? ` · ${l.ot_room}` : ''}</div>
+              <div className="small muted">{l.session === 'emergency' ? <span className="badge bad">Emergency</span> : 'Elective · '}{SESSIONS[l.session]}{l.planned_start ? ` ${hm(l.planned_start)}–${hm(l.planned_end)}` : ''}{l.ot_room ? ` · ${l.ot_room}` : ''}</div>
               <div className="small">{l.ot_cases.length} case{l.ot_cases.length === 1 ? '' : 's'}{planned ? ` · ${planned} planned` : ''}{done ? ` · ${done} done` : ''}</div>
             </Link>
           );

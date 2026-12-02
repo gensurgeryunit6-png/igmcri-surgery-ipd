@@ -48,6 +48,8 @@ export type Booking = {
   serology: string | null; pac_status: string; physician_status: string; consent_status: string; blood_status: string;
   anaesthesia_plan: string | null; position: string | null; preparation: string | null; special_instructions: string | null;
   preop_ready: boolean; notes: string | null; opd_visit_id: string | null; created_at: string;
+  expected_duration_min: number | null; blood_units: number | null; equipment: string | null; implants_needed: string | null;
+  investigations_pending: string | null;
 };
 
 export type WaitRow = {
@@ -57,11 +59,14 @@ export type WaitRow = {
   preop_ready: boolean; pac_status: string; physician_status: string; consent_status: string; blood_status: string; investigations_ok: boolean;
   pg_name: string | null; full_name: string; uhid: string; age_years: number | null; sex: string; phone: string | null; phone_2: string | null;
   op_number: string | null; ip_number: string | null; is_admitted: boolean | null; bed: string | null; ward: string | null; on_list_id: string | null;
+  expected_duration_min: number | null; blood_units: number | null; equipment: string | null; implants_needed: string | null;
+  investigations_pending: string | null;
 };
 
 export type OtList = {
   id: string; unit_id: string; service: string; list_date: string; ot_room: string; session: string;
   consultant_person_id: string | null; anaesthetist: string | null; notes: string | null; status: string; finalised_at: string | null;
+  planned_start: string | null; planned_end: string | null;
 };
 
 export type OtCase = {
@@ -70,6 +75,8 @@ export type OtCase = {
   laterality: string | null; anaesthesia: string | null; surgeon: string | null; assistants: string | null; position: string | null;
   serology: string | null; special_requirements: string | null; status: string; status_reason: string | null;
   procedure_done: string | null; findings: string | null; postop_diagnosis: string | null; complications: string | null; done_at: string | null;
+  expected_duration_min: number | null; blood_units: number | null; equipment: string | null; implants_needed: string | null;
+  start_time: string | null; end_time: string | null;
   patients?: { full_name: string; uhid: string; age_years: number | null; sex: string; phone: string | null; op_number: string | null } | null;
   admissions?: { ip_number: string } | null;
 };
@@ -98,4 +105,48 @@ export async function loadOtList(id: string) {
   if (l.error) throw new Error(l.error.message);
   if (c.error) throw new Error(c.error.message);
   return { list: l.data as OtList, cases: (c.data as OtCase[]) ?? [] };
+}
+
+/** Usual session hours, offered as defaults when a list is created (editable on every list). */
+export const SESSION_HOURS: Record<string, [string, string] | null> = {
+  morning: ['09:00', '14:00'], afternoon: ['14:00', '17:00'], evening: ['17:00', '20:00'], emergency: null,
+};
+
+/** Minutes between two clock times (hh:mm or hh:mm:ss); wraps past midnight. */
+export function minutesBetween(a?: string | null, b?: string | null) {
+  if (!a || !b) return null;
+  const m = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  return (m(b) - m(a) + 1440) % 1440;
+}
+export const hm = (t?: string | null) => (t ? t.slice(0, 5) : '');
+export const fmtMinutes = (n?: number | null) => (n == null ? '' : n < 60 ? `${n} min` : `${Math.floor(n / 60)} h${n % 60 ? ` ${n % 60} min` : ''}`);
+
+/** The unit's scheduling rules for suggesting the order of an OT list, in order of precedence.
+ *  The generator only suggests; a doctor ticks the cases, reorders them and a Consultant finalises. */
+export const SCHEDULING_RULES = [
+  'Emergency, then urgent, then routine',
+  'Pre-op work-up complete before incomplete',
+  'Admitted patients before patients called from OPD',
+  'Earlier planned date first',
+  'Longest waiting first',
+];
+type Sortable = { priority: string; preop_ready: boolean; is_admitted?: boolean | null; planned_date: string | null; created_at: string };
+const RANK: Record<string, number> = { emergency: 0, urgent: 1, routine: 2 };
+export function bySchedulingRules(a: Sortable, b: Sortable) {
+  return (RANK[a.priority] ?? 3) - (RANK[b.priority] ?? 3)
+    || Number(b.preop_ready) - Number(a.preop_ready)
+    || Number(!!b.is_admitted) - Number(!!a.is_admitted)
+    || (a.planned_date ?? '9999').localeCompare(b.planned_date ?? '9999')
+    || a.created_at.localeCompare(b.created_at);
+}
+
+/** Pre-op items still outstanding for a booking, in words (for list badges and the printed list). */
+export function preopMissing(b: Pick<Booking, 'investigations_ok' | 'pac_status' | 'physician_status' | 'consent_status' | 'blood_status' | 'investigations_pending'>) {
+  const out: string[] = [];
+  if (!b.investigations_ok) out.push(b.investigations_pending ? `Investigations (${b.investigations_pending})` : 'Investigations');
+  if (!(b.pac_status === 'fit' || b.pac_status === 'fit_high_risk')) out.push(b.pac_status === 'unfit' ? 'PAC: unfit' : 'PAC');
+  if (b.physician_status === 'pending') out.push('Physician fitness');
+  if (b.consent_status !== 'taken') out.push('Consent');
+  if (b.blood_status === 'pending') out.push('Blood');
+  return out;
 }
