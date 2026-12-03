@@ -17,6 +17,7 @@ import { Dressings } from '@/components/Dressings';
 import { ClinicalDashboard } from '@/components/ClinicalDashboard';
 import { useOrders, OrderList, AddOrders, PreopOrders } from '@/components/Orders';
 import { Assessments } from '@/components/Assessment';
+import { LabsTab } from '@/components/Labs';
 
 type Patient = { id: string; uhid: string; full_name: string; age_years: number | null; sex: string;
   phone: string | null; phone_2: string | null; op_number: string | null; emergency_contact_name: string | null; emergency_contact_phone: string | null;
@@ -100,9 +101,10 @@ function PatientView() {
       )}
 
       {shown === 'dashboard' && active && <ClinicalDashboard patientId={p.id} comorbidities={p.comorbidities ?? []} admissionId={active.id}
-        plannedProcedure={active.planned_procedure} onPhotos={() => setTab('photos')} />}
+        plannedProcedure={active.planned_procedure} onPhotos={() => setTab('photos')} onLabs={() => setTab('labs')} />}
       {shown === 'orders' && current && <OrdersTab admissionId={current.id} patientId={p.id} plannedProcedure={current.planned_procedure} active={!!active} />}
       {shown === 'exam' && current && <Assessments admissionId={current.id} active={!!active} />}
+      {shown === 'labs' && <LabsTab patientId={p.id} admissionId={active?.id ?? null} sex={p.sex} />}
       {shown === 'registration' && (
         <>
           {active ? <ActiveAdmission a={active} onChange={load} />
@@ -144,6 +146,7 @@ const TABS: { key: string; label: string; step?: number; needsAdmission?: boolea
   { key: 'dashboard', label: 'Dashboard', needsActive: true },
   { key: 'orders', label: 'Orders', needsAdmission: true },
   { key: 'exam', label: 'History & exam', needsAdmission: true },
+  { key: 'labs', label: 'Labs' },
   { key: 'registration', label: 'Registration', step: 1 },
   { key: 'rounds', label: 'Ward rounds', step: 2, needsAdmission: true },
   { key: 'surgery', label: 'Surgery', step: 3 },

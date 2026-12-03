@@ -15,6 +15,7 @@ export const CLINICAL: Tile[] = [
   { href: '/census/', label: 'Inpatient census', icon: 'patients' },
   { href: '/rounds/', label: 'Ward rounds', icon: 'rounds' },
   { href: '/allocation/', label: 'Allocation', icon: 'team', perm: 'work.allocate' },
+  { href: '/lab-check/', label: 'Reports to check', icon: 'reports', perm: 'round.write' },
   { href: '/verify/', label: 'Review rounds', icon: 'rounds', perm: 'round.verify' },
   { href: '/tasks/', label: 'Tasks', icon: 'census' },
   { href: '/patients/', label: 'Patient search', icon: 'patients' },

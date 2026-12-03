@@ -23,8 +23,8 @@ const FIELDS: { k: 'chief_complaints' | 'treatment_history' | 'local_exam' | 'pe
 
 /** Individual patient view for an admitted patient: clinical details, assessment, photograph,
  *  quick actions (Add orders, Pre-op orders, History & exam) and pending orders on top. */
-export function ClinicalDashboard({ patientId, comorbidities, admissionId, plannedProcedure, onPhotos }: {
-  patientId: string; comorbidities: string[]; admissionId: string; plannedProcedure: string | null; onPhotos: () => void;
+export function ClinicalDashboard({ patientId, comorbidities, admissionId, plannedProcedure, onPhotos, onLabs }: {
+  patientId: string; comorbidities: string[]; admissionId: string; plannedProcedure: string | null; onPhotos: () => void; onLabs: () => void;
 }) {
   const s = useSession();
   const [panel, setPanel] = useState<'' | 'orders' | 'preop' | 'exam' | 'edit'>('');
@@ -80,6 +80,7 @@ export function ClinicalDashboard({ patientId, comorbidities, admissionId, plann
         {s.can('ipd.write') && <button style={{ padding: 14 }} onClick={() => setPanel('preop')}>Pre-op orders</button>}
         <button className="ghost" style={{ padding: 14 }} onClick={() => setPanel('exam')}>History & exam</button>
         {s.can('round.write') && <Link className="btn ghost" style={{ padding: 14 }} href={`/round/?a=${admissionId}`}>Write round</Link>}
+        <button className="ghost" style={{ padding: 14 }} onClick={onLabs}>Labs & reports</button>
       </div>
 
       <div className="card stack" style={{ gap: 8, borderColor: overdue ? 'var(--bad)' : undefined }}>

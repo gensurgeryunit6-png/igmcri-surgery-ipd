@@ -22,7 +22,7 @@ export default function Home() {
 
   const live = useLive(async () => {
     const today = todayIst();
-    const [c, pts, n, lists, wait, inv, tasks, mePeople] = await Promise.all([
+    const [c, pts, n, lists, wait, inv, tasks, mePeople, labs] = await Promise.all([
       must(supabase.from('v_census_today').select('*').eq('unit_id', unitId!).maybeSingle()),
       must(supabase.from('v_inpatients').select('admission_id, assigned_pg_id, pg_person_id, intern_person_id, rounds_today, unverified_today, awaiting_surgery, preop_ready').eq('unit_id', unitId!)),
       must(supabase.from('notifications').select('id', { count: 'exact', head: false }).is('read_at', null).limit(50)),
@@ -31,6 +31,7 @@ export default function Home() {
       must(supabase.from('investigations').select('id').eq('unit_id', unitId!).eq('status', 'pending')),
       must(supabase.from('care_tasks').select('id, status, assigned_person_id').eq('unit_id', unitId!).in('status', ['open', 'in_progress', 'done'])),
       must(supabase.from('unit_personnel').select('id').eq('unit_id', unitId!).eq('user_id', me!)),
+      must(supabase.from('lab_reports').select('id').eq('unit_id', unitId!).eq('status', 'pending')),
     ]);
     const [duty, leave] = await Promise.all([
       s.can('duty.review') ? must(supabase.from('duty_reports').select('id').eq('unit_id', unitId!).eq('status', 'submitted').neq('submitted_by', me!)) : Promise.resolve([]),
@@ -54,9 +55,10 @@ export default function Home() {
         .filter((p) => !p.rounds_today && (mine.has(p.pg_person_id ?? '') || mine.has(p.intern_person_id ?? ''))).length
         + t.filter((x) => x.status !== 'done' && mine.has(x.assigned_person_id ?? '')).length,
       toVerifyTasks: t.filter((x) => x.status === 'done').length,
+      labsToCheck: (labs as unknown[]).length,
       dutyToReview: (duty as unknown[]).length, leaveToApprove: (leave as unknown[]).length,
     };
-  }, [...LIVE_TABLES, 'notifications', 'ot_lists', 'ot_cases', 'care_tasks', 'investigations', 'duty_reports', 'leave_requests'], [unitId]);
+  }, [...LIVE_TABLES, 'lab_reports', 'notifications', 'ot_lists', 'ot_cases', 'care_tasks', 'investigations', 'duty_reports', 'leave_requests'], [unitId]);
 
   const c = live.data?.c;
   const pts = live.data?.pts ?? [];
@@ -71,6 +73,7 @@ export default function Home() {
   if (c?.critical) tasks.push({ n: c.critical, text: 'critical patients', href: '/census/?k=critical' });
   const d = live.data;
   if (d?.myTasks) tasks.push({ n: d.myTasks, text: 'tasks assigned to you', href: '/tasks/' });
+  if (s.can('round.write') && d?.labsToCheck) tasks.push({ n: d.labsToCheck, text: 'uploaded reports to check', href: '/lab-check/' });
   if (d?.dutyToReview) tasks.push({ n: d.dutyToReview, text: 'duty reports to review', href: '/duty/' });
   if (d?.leaveToApprove) tasks.push({ n: d.leaveToApprove, text: 'leave requests to approve', href: '/leave/' });
   if (s.can('task.verify') && d?.toVerifyTasks) tasks.push({ n: d.toVerifyTasks, text: 'completed tasks to verify', href: '/tasks/' });
