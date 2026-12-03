@@ -543,7 +543,7 @@ select public.set_booking_status((select id from public.surgery_waitlist where e
 select pg_temp.expect_error($q$select public.set_booking_status((select id from public.surgery_waitlist where endo_type = 'ugi'), 'cancelled')$q$, 'reason');
 select public.set_booking_status((select id from public.surgery_waitlist where endo_type = 'ugi'), 'completed');
 do $$ begin
-  if (select status || '/' || completed_on::text from public.surgery_waitlist where endo_type = 'ugi') <> 'completed/' || current_date then raise exception 'endoscopy not completed'; end if;
+  if (select status || '/' || completed_on::text from public.surgery_waitlist where endo_type = 'ugi') <> 'completed/' || private.today_ist() then raise exception 'endoscopy not completed'; end if;
   if (select count(*) from public.booking_history((select id from public.surgery_waitlist where endo_type = 'ugi'))) < 3 then raise exception 'booking history missing'; end if;
   if not exists (select 1 from public.booking_history((select id from public.surgery_waitlist where endo_type = 'ugi')) h where h.changes ? 'planned_date' and h.actor = 'Dr Test PG') then raise exception 'history lacks change detail'; end if;
 end $$;
