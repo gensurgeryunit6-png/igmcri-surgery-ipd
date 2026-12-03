@@ -437,6 +437,146 @@ do $$ begin if exists (select 1 from public.v_stats_ot_utilisation_monthly) or e
   then raise exception 'outsider can see OT statistics'; end if; end $$;
 reset role;
 
+-- 15c. Unit workflow (0020): routing, orders, templates, checklists, planner, allocation
+reset role;
+do $$ begin
+  if (select count(*) from public.ward_beds b join public.wards w on w.id = b.ward_id where w.code = 'SICU') <> 10 then raise exception 'SICU beds missing'; end if;
+  if not exists (select 1 from public.wards where code = 'SW' and name = 'Specialty Ward') then raise exception 'Specialty Ward not renamed'; end if;
+  if (select count(*) from public.assessment_templates) <> 7 then raise exception 'templates not seeded'; end if;
+end $$;
+
+-- route one patient to admission + Major OT + Endoscopy in one step
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+insert into public.patients (institution_id, uhid, full_name, age_years, sex) select inst, 'TEST-0020', 'Route Test', 60, 'M' from ctx;
+select public.route_patient((select id from public.patients where uhid = 'TEST-0020'), unit6, jsonb_build_object(
+  'phone', '9000000020',
+  'admit', jsonb_build_object('ip_number', 'IP-2020', 'ward_id', (select id from public.wards where code = 'SICU'), 'diagnosis', 'Left inguinal hernia', 'planned_procedure', 'Lichtenstein repair'),
+  'bookings', jsonb_build_array(
+     jsonb_build_object('list_type', 'major', 'priority', 'emergency', 'planned_procedure', 'Lichtenstein repair', 'diagnosis', 'Left inguinal hernia', 'anaesthesia_plan', 'SA'),
+     jsonb_build_object('list_type', 'endoscopy', 'planned_procedure', 'UGI scopy', 'endo_type', 'ugi', 'indication', 'Dyspepsia')))) from ctx;
+do $$ begin
+  if (select bed from public.v_inpatients where uhid = 'TEST-0020') <> 'I1' then raise exception 'not admitted to SICU bed I1'; end if;
+  if (select sicu from public.v_census_today) <> 1 then raise exception 'census SICU count wrong'; end if;
+  if (select count(*) from public.surgery_waitlist w join public.patients p on p.id = w.patient_id where p.uhid = 'TEST-0020' and w.admission_id is not null) <> 2 then raise exception 'bookings not linked to admission'; end if;
+  if (select planned_procedure from public.admissions where ip_number = 'IP-2020') <> 'Lichtenstein repair' then raise exception 'planned procedure not saved'; end if;
+  if (select count(*) from public.patients where uhid = 'TEST-0020') <> 1 then raise exception 'patient duplicated'; end if;
+end $$;
+-- a failed destination rolls back the whole routing
+select pg_temp.expect_error($q$select public.route_patient((select id from public.patients where uhid = 'TEST-0002'), unit6,
+  '{"admit": {"ip_number": "IP-2021"}, "bookings": [{"list_type": "minor", "planned_procedure": ""}]}') from ctx$q$, 'planned procedure');
+do $$ begin if exists (select 1 from public.admissions where ip_number = 'IP-2021') then raise exception 'partial routing was saved'; end if; end $$;
+
+-- orders: place, complete (intern), modify (PG), discontinue; links to medication and investigation lists
+select public.place_order((select id from public.admissions where ip_number = 'IP-2020'),
+  '{"category": "medication", "item": "Inj. Ceftriaxone", "details": {"dose": "1 g", "route": "IV", "frequency": "BD", "duration": "5 days"}}');
+select public.place_order((select id from public.admissions where ip_number = 'IP-2020'), '{"category": "investigation", "subtype": "blood", "item": "CBC"}');
+select public.place_order((select id from public.admissions where ip_number = 'IP-2020'), '{"category": "preop", "subtype": "consent", "item": "Consent verification"}');
+select public.place_order((select id from public.admissions where ip_number = 'IP-2020'), '{"category": "diet", "item": "Nil per oral (NPO)"}');
+do $$ begin
+  if not exists (select 1 from public.medication_records where drug = 'Inj. Ceftriaxone' and status = 'active') then raise exception 'medication order not in medication list'; end if;
+  if not exists (select 1 from public.investigations where name = 'CBC' and status = 'pending') then raise exception 'investigation order not in pending list'; end if;
+  if (select label from public.v_order_board where item = 'Inj. Ceftriaxone') <> 'Inj. Ceftriaxone 1 g IV BD × 5 days' then raise exception 'order label wrong'; end if;
+end $$;
+select pg_temp.expect_error($q$update public.orders set status = 'completed'$q$, 'permission denied');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000f6');
+select pg_temp.expect_error($q$select public.place_order((select id from public.admissions where ip_number = 'IP-2020'), '{"category": "diet", "item": "Soft diet"}')$q$, 'ipd.write');
+select public.complete_order((select id from public.orders where subtype = 'consent'), '{"outcome": "taken"}');
+select public.complete_order((select id from public.orders where item = 'Nil per oral (NPO)'), '{}');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+do $$ begin
+  if (select consent_status from public.surgery_waitlist w where w.planned_procedure = 'Lichtenstein repair') <> 'taken' then raise exception 'pre-op order did not update booking consent'; end if;
+  if (select completed_by_name from public.v_order_board where item = 'Nil per oral (NPO)') <> 'Intern' then raise exception 'completer not recorded'; end if;
+end $$;
+select pg_temp.expect_error($q$select public.complete_order((select id from public.orders where item = 'Nil per oral (NPO)'), '{}')$q$, 'already completed');
+select pg_temp.expect_error($q$select public.modify_order((select id from public.orders where item = 'Inj. Ceftriaxone' and status = 'active'), '{"details": {"dose": "2 g", "route": "IV", "frequency": "OD"}}', '')$q$, 'reason');
+select public.modify_order((select id from public.orders where item = 'Inj. Ceftriaxone' and status = 'active'), '{"details": {"dose": "2 g", "route": "IV", "frequency": "OD"}}', 'Dose change');
+select public.discontinue_order((select id from public.orders where item = 'CBC'), 'Sent from casualty already');
+do $$ begin
+  if (select count(*) from public.orders where item = 'Inj. Ceftriaxone') <> 2 then raise exception 'modify should keep the old order'; end if;
+  if (select status || '/' || status_reason from public.orders where item = 'Inj. Ceftriaxone' and replaces_id is null) <> 'modified/Dose change' then raise exception 'old order not closed as modified'; end if;
+  if (select count(*) from public.medication_records where drug = 'Inj. Ceftriaxone' and status = 'active') <> 1 then raise exception 'medication list not updated on modify'; end if;
+  if (select dose from public.medication_records where drug = 'Inj. Ceftriaxone' and status = 'active') <> '2 g' then raise exception 'new dose missing'; end if;
+  if (select status from public.investigations where name = 'CBC') <> 'cancelled' then raise exception 'stopped investigation still pending'; end if;
+end $$;
+
+-- clinical notes and assessments are append-only; an update needs a reason
+insert into public.clinical_notes (admission_id, chief_complaints, local_exam) select id, 'Groin swelling 6 months', 'Reducible swelling' from public.admissions where ip_number = 'IP-2020';
+select pg_temp.expect_error($q$update public.clinical_notes set local_exam = 'x'$q$, 'permission denied');
+insert into public.clinical_assessments (admission_id, template_code, data, note)
+select id, 'inguinal_hernia', '{"side": "left"}', 'Left inguinal hernia, reducible.' from public.admissions where ip_number = 'IP-2020';
+select pg_temp.expect_error($q$insert into public.clinical_assessments (admission_id, root_id, template_code, data, note)
+  select a.id, c.id, 'inguinal_hernia', '{}', 'Edited' from public.admissions a, public.clinical_assessments c where a.ip_number = 'IP-2020'$q$, 'reason');
+insert into public.clinical_assessments (admission_id, root_id, template_code, data, note, edit_reason)
+select a.id, c.id, 'inguinal_hernia', '{"side": "left", "cough_impulse": "positive"}', 'Left inguinal hernia, cough impulse +.', 'Added finding'
+from public.admissions a, public.clinical_assessments c where a.ip_number = 'IP-2020';
+do $$ begin
+  if (select versions || ':' || note from public.v_assessments_current) <> '2:Left inguinal hernia, cough impulse +.' then raise exception 'current assessment wrong'; end if;
+end $$;
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000f6');
+select pg_temp.expect_error($q$insert into public.clinical_notes (admission_id, chief_complaints) select id, 'x' from public.admissions where ip_number = 'IP-2020'$q$, 'row-level security');
+reset role;
+
+-- Major OT investigation checklist sets "investigations complete" automatically
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+select public.ensure_booking_checks((select id from public.surgery_waitlist where planned_procedure = 'Lichtenstein repair'), 'investigation');
+do $$ begin
+  if (select investigations_pending from public.surgery_waitlist where planned_procedure = 'Lichtenstein repair') not like 'Hb, TLC%Virology screening' then raise exception 'pending list wrong'; end if;
+end $$;
+select public.set_booking_check(c.id, 'done', current_date, 'normal', null, null)
+from public.booking_checks c join public.surgery_waitlist w on w.id = c.booking_id where w.planned_procedure = 'Lichtenstein repair' and c.required;
+do $$ begin
+  if not (select investigations_ok from public.surgery_waitlist where planned_procedure = 'Lichtenstein repair') then raise exception 'investigations not marked complete'; end if;
+  if (select done_by_name from public.booking_checks where item = 'ecg' limit 1) <> 'Dr PG One' then raise exception 'checklist name not recorded'; end if;
+end $$;
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000f6');
+select pg_temp.expect_error($q$select public.set_booking_check((select id from public.booking_checks where item = 'hb' limit 1), 'pending', null, null, null, null)$q$, 'ot.prepare');
+reset role;
+
+-- endoscopy planner: schedule, complete; history shows who changed what
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+select pg_temp.expect_error($q$select public.set_booking_status((select id from public.surgery_waitlist where endo_type = 'ugi'), 'scheduled')$q$, 'date');
+select public.set_booking_status((select id from public.surgery_waitlist where endo_type = 'ugi'), 'scheduled', null, current_date + 2, '9:00 AM');
+select pg_temp.expect_error($q$select public.set_booking_status((select id from public.surgery_waitlist where endo_type = 'ugi'), 'cancelled')$q$, 'reason');
+select public.set_booking_status((select id from public.surgery_waitlist where endo_type = 'ugi'), 'completed');
+do $$ begin
+  if (select status || '/' || completed_on::text from public.surgery_waitlist where endo_type = 'ugi') <> 'completed/' || private.today_ist() then raise exception 'endoscopy not completed'; end if;
+  if (select count(*) from public.booking_history((select id from public.surgery_waitlist where endo_type = 'ugi'))) < 3 then raise exception 'booking history missing'; end if;
+  if not exists (select 1 from public.booking_history((select id from public.surgery_waitlist where endo_type = 'ugi')) h where h.changes ? 'planned_date' and h.actor = 'Dr Test PG') then raise exception 'history lacks change detail'; end if;
+end $$;
+
+-- allocation: PG cannot allocate, faculty can; changes are logged
+select pg_temp.expect_error($q$select public.set_allocation((select id from public.admissions where ip_number = 'IP-2020'), null, null)$q$, 'work.allocate');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b2');
+select public.set_allocation((select id from public.admissions where ip_number = 'IP-2020'),
+  (select id from public.unit_personnel where full_name = 'Dr PG One'), (select id from public.unit_personnel where full_name = 'Intern One'));
+do $$ begin
+  if (select intern_name from public.v_inpatients where ip_number = 'IP-2020') <> 'Intern One' then raise exception 'allocation not saved'; end if;
+  if not exists (select 1 from public.allocation_log l join public.admissions a on a.id = l.admission_id where a.ip_number = 'IP-2020' and l.intern_person_id is not null) then raise exception 'allocation not logged'; end if;
+end $$;
+reset role;
+update public.unit_settings set round_due_hour = extract(hour from now() at time zone 'Asia/Kolkata')::int;
+insert into public.unit_settings (unit_id, round_due_hour) select unit6, extract(hour from now() at time zone 'Asia/Kolkata')::int from ctx
+  where not exists (select 1 from public.unit_settings);
+select private.work_reminders();
+do $$ begin
+  if not exists (select 1 from public.notifications n join public.staff s on s.user_id = n.user_id where s.full_name = 'Intern' and n.title = 'Your pending work')
+  then raise exception 'intern not reminded about pending rounds'; end if;
+end $$;
+
+-- outsider sees none of the new records
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000d4');
+do $$ begin
+  if exists (select 1 from public.orders) or exists (select 1 from public.clinical_notes) or exists (select 1 from public.clinical_assessments)
+     or exists (select 1 from public.booking_checks) or exists (select 1 from public.allocation_log) then raise exception 'outsider can see clinical records'; end if;
+end $$;
+select pg_temp.expect_error($q$select public.place_order((select id from public.admissions limit 1), '{"category":"diet","item":"x"}')$q$, 'no rows');
+reset role;
+
 -- 16. audit trail was written
 do $$ begin
   if (select count(*) from public.audit_logs where table_name = 'ward_round_entries') < 3 then raise exception 'audit missing'; end if;

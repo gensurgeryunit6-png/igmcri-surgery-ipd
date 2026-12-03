@@ -24,7 +24,7 @@ export default function Home() {
     const today = todayIst();
     const [c, pts, n, lists, wait, inv, tasks, mePeople] = await Promise.all([
       must(supabase.from('v_census_today').select('*').eq('unit_id', unitId!).maybeSingle()),
-      must(supabase.from('v_inpatients').select('admission_id, assigned_pg_id, rounds_today, unverified_today, awaiting_surgery, preop_ready').eq('unit_id', unitId!)),
+      must(supabase.from('v_inpatients').select('admission_id, assigned_pg_id, pg_person_id, intern_person_id, rounds_today, unverified_today, awaiting_surgery, preop_ready').eq('unit_id', unitId!)),
       must(supabase.from('notifications').select('id', { count: 'exact', head: false }).is('read_at', null).limit(50)),
       must(supabase.from('ot_lists').select('service, ot_cases(status)').eq('unit_id', unitId!).eq('list_date', today)),
       must(supabase.from('surgery_waitlist').select('id, contact_status, status, preop_ready').eq('unit_id', unitId!).in('status', ['waiting', 'postponed', 'scheduled'])),
@@ -50,6 +50,9 @@ export default function Home() {
       booked: (wait as unknown[]).length,
       pendingTests: (inv as unknown[]).length,
       myTasks: t.filter((x) => x.status !== 'done' && mine.has(x.assigned_person_id ?? '')).length,
+      mineToday: (pts as { pg_person_id: string | null; intern_person_id: string | null; rounds_today: number }[])
+        .filter((p) => !p.rounds_today && (mine.has(p.pg_person_id ?? '') || mine.has(p.intern_person_id ?? ''))).length
+        + t.filter((x) => x.status !== 'done' && mine.has(x.assigned_person_id ?? '')).length,
       toVerifyTasks: t.filter((x) => x.status === 'done').length,
       dutyToReview: (duty as unknown[]).length, leaveToApprove: (leave as unknown[]).length,
     };
@@ -101,7 +104,8 @@ export default function Home() {
         <div className="countgrid">
           {[
             { n: c?.male_ward, l: 'Male ward', h: '/census/?k=male' }, { n: c?.female_ward, l: 'Female ward', h: '/census/?k=female' },
-            { n: c?.special_ward, l: 'Special ward', h: '/census/?k=special' }, { n: d?.preopPending, l: 'Pre-op pending', h: '/preop/' },
+            { n: c?.sicu, l: 'SICU', h: '/census/?k=sicu' }, { n: c?.special_ward, l: 'Specialty ward', h: '/census/?k=special' },
+            { n: d?.preopPending, l: 'Pre-op pending', h: '/preop/' }, { n: d?.mineToday, l: 'My work today', h: '/my-work/' },
             { n: d?.major, l: 'Major OT today', h: '/ot-today/?s=major' }, { n: d?.minor, l: 'Minor OT today', h: '/ot-today/?s=minor' },
             { n: d?.endo, l: 'Endoscopy today', h: '/ot-today/?s=endoscopy' }, { n: c?.postoperative, l: 'Post-op', h: '/census/?k=postop' },
             { n: d?.pendingTests, l: 'Reports pending', h: '/tasks/?v=tests' }, { n: d?.waiting, l: 'Waiting list', h: '/waiting/' },

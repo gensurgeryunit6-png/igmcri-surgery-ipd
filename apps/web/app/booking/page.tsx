@@ -6,6 +6,8 @@ import { useSession } from '@/lib/session';
 import { supabase, friendlyError } from '@/lib/supabase';
 import { usePersonnel } from '@/lib/personnel';
 import { ageSex, fmtDate, fmtDateTime } from '@/lib/format';
+import { BookingChecklist, BookingHistory } from '@/components/BookingChecks';
+import { Photos } from '@/components/Photos';
 import { SESSION_HOURS, BOOKING_STATUS, CONTACT, CALL_OUTCOMES, PRIORITY, LATERALITY, PREOP_ITEMS, SERVICES, SESSIONS, serviceLabel, telHref, todayIst,
   type Booking, type OtList } from '@/lib/workflow';
 
@@ -80,15 +82,29 @@ function BookingView() {
 
       <PreopChecklist b={b} can={can && open} onSave={update} />
 
+      {b.list_type === 'major' && (
+        <div className="card"><BookingChecklist bookingId={b.id} kind="investigation" patientId={p.id} admissionId={adm?.id ?? null} onChange={load} /></div>
+      )}
+      {b.list_type === 'minor' && (
+        <div className="card"><BookingChecklist bookingId={b.id} kind="minor" patientId={p.id} admissionId={adm?.id ?? null} onChange={load} /></div>
+      )}
+
       {open && (
         <div className="card stack">
           <h3 style={{ margin: 0 }}>Next step</h3>
           {listId ? <Link className="btn teal" href={`/ot-list/?id=${listId}`}>Open the OT list this case is on →</Link>
             : can && <AddToList b={b} onAdded={(lid) => router.push(`/ot-list/?id=${lid}`)} />}
           {!adm && s.can('ipd.write') && <Link className="btn ghost" href={`/patient/?id=${p.id}&tab=registration`}>Admit this patient (any date) →</Link>}
+          {can && <StatusButtons onSet={async (st, reason) => {
+            setErr(''); const { error } = await supabase.rpc('set_booking_status', { p_booking: b.id, p_status: st, p_reason: reason ?? null });
+            if (error) setErr(friendlyError(error)); else load();
+          }} />}
           {can && !listId && <CancelBooking onCancel={(reason) => update({ status: 'cancelled', status_reason: reason })} />}
         </div>
       )}
+
+      <Photos patientId={p.id} admissionId={adm?.id} />
+      <BookingHistory bookingId={b.id} />
 
       <div className="card stack" style={{ gap: 6 }}>
         <h3 style={{ margin: 0 }}>Calls · {calls.length}</h3>
@@ -173,9 +189,10 @@ function PreopChecklist({ b, can, onSave }: { b: Booking; can: boolean; onSave: 
       <div className="stack" style={{ gap: 8 }}>
         <div className="spread small">
           <span style={{ color: b.investigations_ok ? 'var(--ok)' : 'var(--bad)' }}>{b.investigations_ok ? '✓' : '✗'} Investigations complete</span>
-          {can && <button className="ghost" style={{ padding: '4px 10px' }} onClick={() => onSave({ investigations_ok: !b.investigations_ok })}>{b.investigations_ok ? 'Mark incomplete' : 'Mark complete'}</button>}
+          {can && b.list_type !== 'major' && <button className="ghost" style={{ padding: '4px 10px' }} onClick={() => onSave({ investigations_ok: !b.investigations_ok })}>{b.investigations_ok ? 'Mark incomplete' : 'Mark complete'}</button>}
         </div>
-        {!b.investigations_ok && <div className="field"><label>Investigations pending</label><input disabled={!can} value={text.investigations_pending} onChange={tx('investigations_pending')} placeholder="e.g. ECG, chest X-ray, LFT" /></div>}
+        {b.list_type === 'major' ? <div className="small muted">Set automatically from the pre-op investigations list below{b.investigations_pending ? ` · pending: ${b.investigations_pending}` : ''}.</div>
+          : !b.investigations_ok && <div className="field"><label>Investigations pending</label><input disabled={!can} value={text.investigations_pending} onChange={tx('investigations_pending')} placeholder="e.g. ECG, chest X-ray, LFT" /></div>}
         {(['pac_status', 'physician_status', 'consent_status', 'blood_status'] as const).map((k) => {
           const item = PREOP_ITEMS.find((i) => i.k === k)!;
           return (
@@ -193,7 +210,9 @@ function PreopChecklist({ b, can, onSave }: { b: Booking; can: boolean; onSave: 
       </div>
       <div className="grid g2">
         <div className="field"><label>Serology</label><input disabled={!can} value={text.serology} onChange={(e) => setText({ ...text, serology: e.target.value })} placeholder="HIV, HBsAg, HCV" /></div>
-        <div className="field"><label>Anaesthesia</label><input disabled={!can} value={text.anaesthesia_plan} onChange={(e) => setText({ ...text, anaesthesia_plan: e.target.value })} placeholder="GA / SA / LA" /></div>
+        <div className="field"><label>Anaesthesia</label>
+          <div className="row" style={{ gap: 4, marginBottom: 4 }}>{['SA', 'GA', 'LA'].map((x) => <button key={x} type="button" disabled={!can} className={b.anaesthesia_plan === x ? 'teal' : 'ghost'} style={{ padding: '6px 12px' }} onClick={() => onSave({ anaesthesia_plan: x })}>{x}</button>)}</div>
+          <input disabled={!can} value={text.anaesthesia_plan} onChange={(e) => setText({ ...text, anaesthesia_plan: e.target.value })} placeholder="or type, e.g. GA + block" /></div>
         <div className="field"><label>Imaging</label><input disabled={!can} value={text.imaging} onChange={(e) => setText({ ...text, imaging: e.target.value })} /></div>
         <div className="field"><label>Position</label><input disabled={!can} value={text.position} onChange={(e) => setText({ ...text, position: e.target.value })} placeholder="Supine / Lithotomy" /></div>
       </div>
@@ -207,6 +226,23 @@ function PreopChecklist({ b, can, onSave }: { b: Booking; can: boolean; onSave: 
         <div className="field"><label>Implants</label><input disabled={!can} value={text.implants_needed} onChange={tx('implants_needed')} placeholder="e.g. Prolene mesh 15×15 cm" /></div>
       </div>
       {can && dirty && <button onClick={saveText}>Save checklist notes</button>}
+    </div>
+  );
+}
+
+/** Mark operated / done, or postpone with a reason. */
+function StatusButtons({ onSet }: { onSet: (status: string, reason?: string) => void }) {
+  const [postpone, setPostpone] = useState(false); const [reason, setReason] = useState('');
+  if (postpone) return (
+    <div className="stack" style={{ gap: 6 }}>
+      <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason for postponing" autoFocus />
+      <div className="row" style={{ gap: 6 }}><button disabled={reason.trim().length < 2} onClick={() => { onSet('postponed', reason); setPostpone(false); }}>Postpone</button><button className="ghost" onClick={() => setPostpone(false)}>Cancel</button></div>
+    </div>
+  );
+  return (
+    <div className="row" style={{ gap: 6 }}>
+      <button className="ghost" onClick={() => { if (confirm('Mark this procedure as done (operated)?')) onSet('completed'); }}>Mark operated / done</button>
+      <button className="ghost" onClick={() => setPostpone(true)}>Postpone</button>
     </div>
   );
 }

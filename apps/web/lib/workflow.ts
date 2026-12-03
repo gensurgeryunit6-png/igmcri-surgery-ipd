@@ -61,6 +61,9 @@ export type WaitRow = {
   op_number: string | null; ip_number: string | null; is_admitted: boolean | null; bed: string | null; ward: string | null; on_list_id: string | null;
   expected_duration_min: number | null; blood_units: number | null; equipment: string | null; implants_needed: string | null;
   investigations_pending: string | null;
+  anaesthesia_plan: string | null; indication: string | null; notes: string | null; site_of_lesion: string | null;
+  endo_type: string | null; planned_time: string | null; day_order: number | null; completed_on: string | null; updated_at: string;
+  responsible_pg_person_id: string | null; comorbidities: string[] | null;
 };
 
 export type OtList = {

@@ -1,5 +1,6 @@
 'use client';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useSession } from '@/lib/session';
 import { supabase, friendlyError } from '@/lib/supabase';
@@ -13,11 +14,16 @@ const VIEWS = [
   { k: 'closed', label: 'Done / cancelled', statuses: ['completed', 'cancelled'] },
 ] as const;
 
+const SORTS: Record<string, string> = { priority: 'Priority', date: 'Planned date', added: 'Date added', procedure: 'Procedure' };
+
+export default function WaitingPage() { return <Suspense><Waiting /></Suspense>; }
+
 /** One waiting list for Major OT, Minor OT and Endoscopy, with call tracking. */
-export default function WaitingPage() {
+function Waiting() {
   const s = useSession();
   const unitId = s.unit?.id;
-  const [service, setService] = useState('');
+  const [service, setService] = useState(useSearchParams().get('s') ?? '');
+  const [sort, setSort] = useState('priority');
   const [view, setView] = useState<(typeof VIEWS)[number]['k']>('active');
   const [contact, setContact] = useState('');
   const [q, setQ] = useState('');
@@ -32,8 +38,11 @@ export default function WaitingPage() {
   const rows = ((live.data as WaitRow[]) ?? [])
     .filter((r) => !service || r.list_type === service)
     .filter((r) => !contact || r.contact_status === contact)
-    .filter((r) => { const t = q.trim().toLowerCase(); return !t || [r.full_name, r.uhid, r.phone, r.phone_2, r.planned_procedure, r.op_number].some((x) => x?.toLowerCase().includes(t)); })
-    .sort((a, b) => (rank[a.priority] - rank[b.priority]) || (a.planned_date ?? '9999').localeCompare(b.planned_date ?? '9999'));
+    .filter((r) => { const t = q.trim().toLowerCase(); return !t || [r.full_name, r.uhid, r.phone, r.phone_2, r.planned_procedure, r.op_number, r.ip_number].some((x) => x?.toLowerCase().includes(t)); })
+    .sort((a, b) => sort === 'date' ? (a.planned_date ?? '9999').localeCompare(b.planned_date ?? '9999') || rank[a.priority] - rank[b.priority]
+      : sort === 'added' ? a.created_at.localeCompare(b.created_at)
+      : sort === 'procedure' ? a.planned_procedure.localeCompare(b.planned_procedure) || (a.planned_date ?? '9999').localeCompare(b.planned_date ?? '9999')
+      : (rank[a.priority] - rank[b.priority]) || (a.planned_date ?? '9999').localeCompare(b.planned_date ?? '9999'));
 
   const call = async (id: string, outcome: string) => {
     setErr('');
@@ -54,7 +63,11 @@ export default function WaitingPage() {
         <select value={contact} onChange={(e) => setContact(e.target.value)}><option value="">Any call status</option>
           {Object.entries(CONTACT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
       </div>
-      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, UHID, mobile or procedure" />
+      <div className="row" style={{ flexWrap: 'nowrap', gap: 6 }}>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, UHID, IP, mobile or procedure" />
+        <select value={sort} onChange={(e) => setSort(e.target.value)} style={{ width: 150 }} aria-label="Sort by">{Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>Sort: {v}</option>)}</select>
+      </div>
+      {s.can('ot.prepare') && <Link className="btn teal" href={`/admit/?route=1&d=${service === 'minor' ? 'minor' : service === 'endoscopy' ? 'endoscopy' : 'major'}`}>+ Add patient to {service === 'minor' ? 'Minor OT' : service === 'endoscopy' ? 'Endoscopy' : 'Major OT'}</Link>}
       {err && <div className="msg err">{err}</div>}
       {live.error && <div className="msg err">{live.error}</div>}
       {live.data && rows.length === 0 && <p className="muted">No patients here.</p>}
@@ -70,7 +83,9 @@ export default function WaitingPage() {
                   {r.priority !== 'routine' && <span className="badge bad">{PRIORITY[r.priority]}</span>}
                   <span className="badge">{BOOKING_STATUS[r.status]}{r.planned_date ? ` · ${fmtDate(r.planned_date)}` : ''}</span>
                   {r.is_admitted ? <span className="badge teal">Admitted{r.bed ? ` · ${r.bed}` : ''}</span> : <span className="badge">OPD</span>}
+                  {r.anaesthesia_plan && <span className="badge navy">{r.anaesthesia_plan}</span>}
                   <span className={`badge ${r.preop_ready ? 'ok' : 'warn'}`}>{r.preop_ready ? 'Pre-op ready' : `Pre-op ${done}/${PREOP_ITEMS.length}`}</span>
+                  {r.list_type === 'major' && !r.investigations_ok && r.investigations_pending && <span className="badge warn">Invx: {r.investigations_pending.split(', ').length} pending</span>}
                   <span className={`badge ${r.contact_status === 'willing' ? 'ok' : ['not_willing', 'not_reachable'].includes(r.contact_status) ? 'warn' : ''}`}>
                     {CONTACT[r.contact_status]}{r.contact_attempts ? ` · ${r.contact_attempts} call${r.contact_attempts > 1 ? 's' : ''}` : ''}</span>
                 </div>

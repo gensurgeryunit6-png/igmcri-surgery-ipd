@@ -8,8 +8,8 @@ import { Icon } from './Icon';
 
 // Title shown in the app bar for each screen.
 const TITLES: [string, string][] = [
-  ['/rounds', 'Ward rounds'], ['/round', 'Ward round'], ['/verify', 'Review rounds'], ['/reports', 'Downloads'],
-  ['/census', 'Inpatients'], ['/wards', 'Ward board'], ['/patients', 'Patients'], ['/patient', 'Patient'],
+  ['/my-work', 'My work today'], ['/allocation', 'Allocation'], ['/admit', 'Admit / book'], ['/minor', 'Minor OT register'], ['/endoscopy', 'Endoscopy planner'], ['/rounds', 'Ward rounds'], ['/round', 'Ward round'], ['/verify', 'Review rounds'], ['/reports', 'Downloads'],
+  ['/census', 'Inpatients'], ['/wards', 'Inpatient dashboard'], ['/patients', 'Patients'], ['/patient', 'Patient'],
   ['/users', 'User management'], ['/more', 'More'], ['/notifications', 'Notifications'], ['/settings', 'Wards and beds'], ['/discharge', 'Discharge summary'], ['/saved-reports', 'Saved morning reports'], ['/account', 'My account'], ['/personnel', 'Unit personnel'], ['/opd-visit', 'OPD visit'], ['/opd', 'OPD'], ['/waiting', 'Waiting list'], ['/booking', 'Booking'], ['/ot-list', 'OT list'], ['/ot-today', 'Today’s cases'], ['/ot', 'OT lists'], ['/preop', 'Pre-op work-up'], ['/tasks', 'Tasks'], ['/clinical', 'Clinical'], ['/backup', 'Backup'], ['/duty', 'Duty report'], ['/leave', 'Leave'], ['/protocols', 'Unit protocols'], ['/help', 'Help'], ['/theatre', 'Operation theatre'],
 ];
 const PUBLIC_PATHS = ['/login', '/reset'];

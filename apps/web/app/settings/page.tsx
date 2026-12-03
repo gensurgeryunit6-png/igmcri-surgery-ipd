@@ -120,7 +120,7 @@ function AddWard({ unitId, next, run }: { unitId: string; next: number; run: (p:
 }
 
 function ReportTime({ unitId, run }: { unitId: string; run: (p: PromiseLike<{ error: any }>, ok: string) => void }) {
-  const q = useLive(async () => must(supabase.from('unit_settings').select('morning_report_hour, morning_report_enabled').eq('unit_id', unitId).maybeSingle()) as Promise<{ morning_report_hour: number; morning_report_enabled: boolean } | null>, ['unit_settings'], [unitId]);
+  const q = useLive(async () => must(supabase.from('unit_settings').select('morning_report_hour, morning_report_enabled, round_due_hour').eq('unit_id', unitId).maybeSingle()) as Promise<{ morning_report_hour: number; morning_report_enabled: boolean; round_due_hour: number } | null>, ['unit_settings'], [unitId]);
   const v = q.data;
   if (!v) return null;
   return (
@@ -137,6 +137,12 @@ function ReportTime({ unitId, run }: { unitId: string; run: (p: PromiseLike<{ er
             onChange={(e) => run(supabase.from('unit_settings').update({ morning_report_enabled: e.target.checked }).eq('unit_id', unitId), e.target.checked ? 'Automatic saving on.' : 'Automatic saving off.')} />
           Save automatically</label>
       </div>
+      <h3 style={{ marginTop: 8 }}>Rounds due by</h3>
+      <p className="small muted" style={{ margin: 0 }}>At this time each PG and intern is reminded about allocated patients without a round note, and seniors get the unit total.</p>
+      <select value={v.round_due_hour} style={{ width: 'auto' }}
+        onChange={(e) => run(supabase.from('unit_settings').update({ round_due_hour: Number(e.target.value) }).eq('unit_id', unitId), 'Rounds-due time saved.')}>
+        {Array.from({ length: 13 }, (_, i) => i + 7).map((h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
+      </select>
     </div>
   );
 }

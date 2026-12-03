@@ -7,20 +7,26 @@ export const OPD_MINOR_OT_URL = 'https://gensurgeryunit6-png.github.io/minor-ot-
 export type Tile = { href: string; label: string; icon: string; perm?: string; external?: boolean; badge?: number };
 
 export const CLINICAL: Tile[] = [
+  { href: '/my-work/', label: 'My work today', icon: 'census' },
+  { href: '/wards/', label: 'Inpatient dashboard', icon: 'bed' },
+  { href: '/admit/', label: 'Admit patient', icon: 'addUser', perm: 'ipd.write' },
   { href: '/opd/', label: 'OPD', icon: 'opd' },
   { href: '/patients/?new=1', label: 'New patient', icon: 'addUser', perm: 'patient.write' },
-  { href: '/census/', label: 'Inpatient', icon: 'bed' },
+  { href: '/census/', label: 'Inpatient census', icon: 'patients' },
   { href: '/rounds/', label: 'Ward rounds', icon: 'rounds' },
+  { href: '/allocation/', label: 'Allocation', icon: 'team', perm: 'work.allocate' },
   { href: '/verify/', label: 'Review rounds', icon: 'rounds', perm: 'round.verify' },
   { href: '/tasks/', label: 'Tasks', icon: 'census' },
   { href: '/patients/', label: 'Patient search', icon: 'patients' },
 ];
 export const THEATRE: Tile[] = [
-  { href: '/waiting/', label: 'Waiting list', icon: 'patients' },
-  { href: '/preop/', label: 'Pre-op work-up', icon: 'census' },
+  { href: '/waiting/?s=major', label: 'Major OT waiting list', icon: 'patients' },
   { href: '/ot/', label: 'OT list generator', icon: 'ot' },
-  { href: '/ot/?s=minor', label: 'Minor OT (ward)', icon: 'minor' },
-  { href: '/ot/?s=endoscopy', label: 'Endoscopy', icon: 'scope' },
+  { href: '/minor/', label: 'Minor OT register', icon: 'minor' },
+  { href: '/endoscopy/', label: 'Endoscopy planner', icon: 'scope' },
+  { href: '/preop/', label: 'Pre-op work-up', icon: 'census' },
+  { href: '/waiting/', label: 'All waiting lists', icon: 'patients' },
+  { href: '/ot/?s=minor', label: 'Minor OT lists', icon: 'minor' },
   { href: '/ot/?s=usg', label: 'USG', icon: 'usg' },
   { href: OPD_MINOR_OT_URL, label: 'OPD minor OT', icon: 'minor', external: true },
 ];

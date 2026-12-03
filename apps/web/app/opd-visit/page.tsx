@@ -79,7 +79,8 @@ function OpdVisit() {
               diagnosis={saved.diagnosis} laterality={saved.laterality} onDone={() => { setBooked(true); load(); }} />
           )}
           {booked && <div className="msg ok">Added to the waiting list. <Link href="/waiting/">Open waiting list →</Link></div>}
-          {saved.decision === 'admit' && !admitted && <Link className="btn teal" href={`/patient/?id=${p.id}`}>Admit now →</Link>}
+          {saved.decision === 'admit' && !admitted && <Link className="btn teal" href={`/admit/?p=${p.id}`}>Admit now →</Link>}
+          {(saved.decision === 'admit' || saved.decision === 'book') && <Link className="btn ghost" href={`/admit/?p=${p.id}&route=1`}>Admit and book together (Major / Minor / Emergency OT, Endoscopy) →</Link>}
           <div className="row">
             <button className="ghost" onClick={() => { setSaved(null); setBooked(false); }}>Record another visit</button>
             <Link className="btn ghost" href="/opd/">Back to OPD</Link>

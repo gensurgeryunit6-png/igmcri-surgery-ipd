@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { useLive, must, LIVE_TABLES, type Bed, type Inpatient, type Ward } from '@/lib/data';
-import { todayLabel, STATUS_LABEL } from '@/lib/format';
+import { todayLabel } from '@/lib/format';
+import { WARD_BUTTONS, wardShort } from '@/lib/clinical';
 
 export default function WardBoard() {
   const s = useSession();
@@ -20,19 +21,24 @@ export default function WardBoard() {
   }, LIVE_TABLES, [unitId]);
 
   const byBed = new Map((q.data?.pts ?? []).filter((p) => p.bed_id).map((p) => [p.bed_id!, p]));
-  const only = pick || 'all';
-  const wards = (q.data?.wards ?? []).filter((w) => only === 'all' || w.id === only);
+  const rank = (c: string) => { const i = WARD_BUTTONS.indexOf(c); return i < 0 ? 99 : i; };
+  const allWards = [...(q.data?.wards ?? [])].sort((a, z) => rank(a.code) - rank(z.code) || a.sort_order - z.sort_order);
+  const count = (id: string) => (q.data?.pts ?? []).filter((p) => p.ward_id === id).length;
+  // The four admission wards always show; other wards only when someone is in them.
+  const tabs = allWards.filter((w) => WARD_BUTTONS.includes(w.code) || count(w.id) > 0);
+  const only = pick || tabs[0]?.id || 'all';
+  const wards = allWards.filter((w) => only === 'all' || w.id === only);
 
   return (
     <div className="stack">
       <div className="tabs">
-        <button className={only === 'all' ? 'on' : ''} onClick={() => setPick('all')}>All wards · {(q.data?.pts ?? []).length}</button>
-        {(q.data?.wards ?? []).map((w) => {
-          const n = (q.data?.pts ?? []).filter((p) => p.ward_id === w.id).length;
-          return <button key={w.id} className={only === w.id ? 'on' : ''} onClick={() => setPick(w.id)}>{w.name.replace(' Surgical Ward', ' ward').replace(' / Other beds', '')} · {n}</button>;
-        })}
+        {tabs.map((w) => <button key={w.id} className={only === w.id ? 'on' : ''} onClick={() => setPick(w.id)}>{wardShort(w.code, w.name)} · {count(w.id)}</button>)}
+        <button className={only === 'all' ? 'on' : ''} onClick={() => setPick('all')}>All · {(q.data?.pts ?? []).length}</button>
       </div>
-      <div className="muted small">{todayLabel()} · amber line = no round yet today · red edge = critical</div>
+      <div className="spread">
+        <span className="muted small">{todayLabel()} · tap a patient to open the dashboard</span>
+        {s.can('ipd.write') && <Link className="btn teal" href="/admit/" style={{ padding: '6px 12px' }}>+ Admit</Link>}
+      </div>
       {q.error && <div className="msg err">{q.error}</div>}
       {wards.map((w) => {
         const beds = (q.data?.beds ?? []).filter((b) => b.ward_id === w.id);
@@ -41,7 +47,7 @@ export default function WardBoard() {
         return (
           <div key={w.id} className="card stack">
             <div className="spread">
-              <h2 style={{ margin: 0 }}>{w.name}</h2>
+              <h2 style={{ margin: 0 }}>{wardShort(w.code, w.name)}</h2>
               <div className="row small" style={{ gap: 6 }}>
                 <span className="badge navy">{occ.length} / {beds.length} occupied</span>
                 <span className={`badge ${done === occ.length ? 'ok' : 'warn'}`}>Rounds {done} / {occ.length}</span>
@@ -53,12 +59,11 @@ export default function WardBoard() {
                 if (!p) return <div key={b.id} className="bed empty"><div className="bl">{b.label}</div>Vacant</div>;
                 const crit = p.last_status === 'critical';
                 return (
-                  <Link key={b.id} href={`/patient/?id=${p.patient_id}`} className={`bed ${crit ? 'crit' : ''} ${p.rounds_today ? '' : 'pending'}`}>
+                  <Link key={b.id} href={`/patient/?id=${p.patient_id}&tab=dashboard`} className={`bed ${crit ? 'crit' : ''} ${p.rounds_today ? '' : 'pending'}`}>
                     <div className="spread"><span className="bl">{b.label}</span>{p.postop_day != null && <span className="badge teal">POD {p.postop_day}</span>}</div>
-                    <div style={{ fontWeight: 600 }}>{p.full_name}</div>
-                    <div className="muted">{p.age_years}/{p.sex} · IP {p.ip_number}</div>
-                    <div className="muted" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.diagnosis ?? ''}</div>
-                    {p.last_status && <div style={{ color: crit ? 'var(--bad)' : 'var(--muted)' }}>{STATUS_LABEL[p.last_status]}</div>}
+                    <div style={{ fontWeight: 600, lineHeight: 1.25 }}>{p.full_name}</div>
+                    <div className="muted">{p.age_years ?? '?'} / {p.sex}</div>
+                    <div style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{p.diagnosis ?? <span className="muted">No diagnosis yet</span>}</div>
                   </Link>
                 );
               })}
