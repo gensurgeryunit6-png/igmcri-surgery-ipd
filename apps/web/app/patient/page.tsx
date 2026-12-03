@@ -14,12 +14,15 @@ import { InvestigationRow, type Inv } from '@/components/InvestigationRow';
 import { serviceLabel, BOOKING_STATUS, CASE_STATUS, DECISION, VISIT_TYPE } from '@/lib/workflow';
 import { Photos } from '@/components/Photos';
 import { Dressings } from '@/components/Dressings';
+import { ClinicalDashboard } from '@/components/ClinicalDashboard';
+import { useOrders, OrderList, AddOrders, PreopOrders } from '@/components/Orders';
+import { Assessments } from '@/components/Assessment';
 
 type Patient = { id: string; uhid: string; full_name: string; age_years: number | null; sex: string;
   phone: string | null; phone_2: string | null; op_number: string | null; emergency_contact_name: string | null; emergency_contact_phone: string | null;
   allergy_status: 'yes' | 'no' | null; allergies: string | null; comorbidities: string[]; created_at: string };
 type Admission = { id: string; ip_number: string; admitted_at: string; admission_type: string; status: string; discharged_at: string | null; follow_up_on: string | null;
-  planned_discharge_on: string | null; discharge_note: string | null; consultant_id: string | null; assigned_pg_id: string | null;
+  planned_discharge_on: string | null; discharge_note: string | null; consultant_id: string | null; assigned_pg_id: string | null; planned_procedure: string | null;
   consultant: { full_name: string } | null; pg: { full_name: string } | null;
   cp: { full_name: string } | null; pgp: { full_name: string } | null;
   asst_prof_person_id: string | null; intern_person_id: string | null; pg_person_id: string | null; consultant_person_id: string | null };
@@ -33,7 +36,8 @@ function PatientView() {
   const [adms, setAdms] = useState<Admission[]>([]);
   const [err, setErr] = useState('');
   const [editing, setEditing] = useState(false);
-  const [tab, setTab] = useState(useSearchParams().get('tab') ?? 'registration');
+  const tabParam = useSearchParams().get('tab');
+  const [tab, setTab] = useState(tabParam ?? '');
 
   const load = useCallback(async () => {
     const [pp, aa] = await Promise.all([
@@ -50,6 +54,8 @@ function PatientView() {
   if (!p) return <p className="muted">Loading…</p>;
   const active = adms.find((a) => a.status === 'admitted');
   const current = active ?? adms[0];
+  // Admitted patients open on their clinical dashboard; others on registration.
+  const shown = tab || (active ? 'dashboard' : 'registration');
 
   return (
     <div className="stack">
@@ -85,15 +91,19 @@ function PatientView() {
       </div>
 
       <div className="tabs steps">
-        {TABS.filter((t) => current || !t.needsAdmission).map((t, i) => (
-          <button key={t.key} className={tab === t.key ? 'on' : ''} onClick={() => setTab(t.key)}>{t.step ? `${t.step}. ` : ''}{t.label}</button>
+        {TABS.filter((t) => (t.needsActive ? active : current || !t.needsAdmission)).map((t) => (
+          <button key={t.key} className={shown === t.key ? 'on' : ''} onClick={() => setTab(t.key)}>{t.step ? `${t.step}. ` : ''}{t.label}</button>
         ))}
       </div>
-      {!active && current && ['rounds', 'surgery', 'discharge'].includes(tab) && (
+      {!active && current && ['rounds', 'surgery', 'discharge', 'orders', 'exam'].includes(shown) && (
         <div className="msg info small">Showing the last admission (IP {current.ip_number}, {current.status.replace(/_/g, ' ')}).</div>
       )}
 
-      {tab === 'registration' && (
+      {shown === 'dashboard' && active && <ClinicalDashboard patientId={p.id} comorbidities={p.comorbidities ?? []} admissionId={active.id}
+        plannedProcedure={active.planned_procedure} onPhotos={() => setTab('photos')} />}
+      {shown === 'orders' && current && <OrdersTab admissionId={current.id} patientId={p.id} plannedProcedure={current.planned_procedure} active={!!active} />}
+      {shown === 'exam' && current && <Assessments admissionId={current.id} active={!!active} />}
+      {shown === 'registration' && (
         <>
           {active ? <ActiveAdmission a={active} onChange={load} />
             : s.can('ipd.write') ? <AdmitForm patient={p} onDone={load} />
@@ -101,7 +111,7 @@ function PatientView() {
           {active && <Diagnoses admissionId={active.id} />}
         </>
       )}
-      {current && tab === 'rounds' && (
+      {current && shown === 'rounds' && (
         <>
           <Rounds admissionId={current.id} active={!!active} />
           <Investigations admissionId={current.id} />
@@ -109,11 +119,11 @@ function PatientView() {
           <Medications admissionId={current.id} />
         </>
       )}
-      {tab === 'surgery' && <Surgeries admissionId={current?.id ?? null} patient={p} />}
-      {current && tab === 'discharge' && <DischargeStep a={current} onChange={load} />}
-      {tab === 'followup' && <FollowUp patient={p} last={current ?? null} onChange={load} />}
-      {tab === 'photos' && <Photos patientId={p.id} admissionId={active?.id} />}
-      {tab === 'history' && (
+      {shown === 'surgery' && <Surgeries admissionId={current?.id ?? null} patient={p} />}
+      {current && shown === 'discharge' && <DischargeStep a={current} onChange={load} />}
+      {shown === 'followup' && <FollowUp patient={p} last={current ?? null} onChange={load} />}
+      {shown === 'photos' && <Photos patientId={p.id} admissionId={active?.id} />}
+      {shown === 'history' && (
         <div className="card">
           <h3>Admission history</h3>
           {adms.length === 0 ? <p className="muted small">No admissions yet.</p> : adms.map((a) => (
@@ -130,7 +140,10 @@ function PatientView() {
 }
 
 /** Inpatient workflow: Registration → Ward rounds → Surgery → Discharge → Follow-up. */
-const TABS = [
+const TABS: { key: string; label: string; step?: number; needsAdmission?: boolean; needsActive?: boolean }[] = [
+  { key: 'dashboard', label: 'Dashboard', needsActive: true },
+  { key: 'orders', label: 'Orders', needsAdmission: true },
+  { key: 'exam', label: 'History & exam', needsAdmission: true },
   { key: 'registration', label: 'Registration', step: 1 },
   { key: 'rounds', label: 'Ward rounds', step: 2, needsAdmission: true },
   { key: 'surgery', label: 'Surgery', step: 3 },
@@ -139,6 +152,22 @@ const TABS = [
   { key: 'photos', label: 'Photos' },
   { key: 'history', label: 'History' },
 ];
+
+/** Orders tab: active and past orders, with Add orders and Pre-op orders. */
+function OrdersTab({ admissionId, patientId, plannedProcedure, active }: { admissionId: string; patientId: string; plannedProcedure: string | null; active: boolean }) {
+  const s = useSession();
+  const orders = useOrders(admissionId);
+  const [panel, setPanel] = useState<'' | 'add' | 'preop'>('');
+  if (panel === 'add') return <AddOrders admissionId={admissionId} onCancel={() => setPanel('')} onDone={() => { setPanel(''); orders.reload(); }} />;
+  if (panel === 'preop') return <PreopOrders admissionId={admissionId} patientId={patientId} plannedProcedure={plannedProcedure} orders={orders.data ?? []} onCancel={() => setPanel('')} onDone={() => { setPanel(''); orders.reload(); }} />;
+  return (
+    <div className="stack">
+      {active && s.can('ipd.write') && <div className="grid g2"><button className="teal" style={{ padding: 14 }} onClick={() => setPanel('add')}>+ Add orders</button><button style={{ padding: 14 }} onClick={() => setPanel('preop')}>Pre-op orders</button></div>}
+      <div className="card stack" style={{ gap: 8 }}><h3 style={{ margin: 0 }}>Active orders</h3><OrderList orders={orders.data ?? []} mode="active" onChanged={orders.reload} /></div>
+      <div className="card stack" style={{ gap: 8 }}><h3 style={{ margin: 0 }}>Order history</h3><OrderList orders={(orders.data ?? []).filter((o) => o.status !== 'active')} mode="history" onChanged={orders.reload} /></div>
+    </div>
+  );
+}
 
 // ---------------------------------------------------------------- edit patient
 function EditPatient({ p, onDone }: { p: Patient; onDone: () => void }) {
@@ -229,7 +258,12 @@ function AdmitForm({ patient, onDone }: { patient: Patient; onDone: () => void }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, people.length]);
 
-  if (!open) return <div className="card spread"><span className="muted">Not currently admitted.</span><button className="teal" onClick={() => setOpen(true)}>Admit to {s.unit?.name}</button></div>;
+  if (!open) return (
+    <div className="card stack" style={{ gap: 8 }}>
+      <div className="spread"><span className="muted">Not currently admitted.</span><button className="teal" onClick={() => setOpen(true)}>Admit to {s.unit?.name}</button></div>
+      <Link className="btn ghost" href={`/admit/?p=${patient.id}&route=1`}>Admit and/or book OT · endoscopy (several at once) →</Link>
+    </div>
+  );
 
   const ward = wards.find((w) => w.id === f.ward);
   const save = async (e: FormEvent) => {

@@ -5,7 +5,7 @@ import { supabase } from './supabase';
 export type Census = {
   unit_id: string; total_admitted: number; male_ward: number; female_ward: number; special_ward: number;
   other_beds: number; no_bed: number; new_admissions: number; postoperative: number; critical: number;
-  awaiting_surgery: number; planned_discharge: number; discharged_today: number; rounds_pending: number;
+  awaiting_surgery: number; planned_discharge: number; discharged_today: number; rounds_pending: number; sicu?: number;
 };
 
 export type Inpatient = {

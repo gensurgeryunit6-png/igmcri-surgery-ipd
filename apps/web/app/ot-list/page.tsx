@@ -260,15 +260,17 @@ function CaseCard({ c, n, prep, editable, canOutcome, service, onUp, onDown, onS
       {mode === 'done' && endo && (
         <div className="stack" style={{ gap: 8 }}>
           <div className="field"><label className="req">{endo ? 'Procedure done' : 'Procedure done'}</label><input value={note.procedure_done} onChange={(e) => setNote({ ...note, procedure_done: e.target.value })} /></div>
+          {service === 'endoscopy' ? <p className="small muted" style={{ margin: 0 }}>Endoscopy findings and biopsies are reported in the separate EGD reporting system. Here only completion and times are recorded.</p> : <>
           <div className="field"><label>Findings</label><textarea value={note.findings} onChange={(e) => setNote({ ...note, findings: e.target.value })} style={{ minHeight: 60 }} /></div>
           <div className="field"><label>{endo ? 'Impression' : 'Post-op diagnosis'}</label><input value={note.postop_diagnosis} onChange={(e) => setNote({ ...note, postop_diagnosis: e.target.value })} /></div>
           <div className="field"><label>Complications</label><input value={note.complications} onChange={(e) => setNote({ ...note, complications: e.target.value })} placeholder="None" /></div>
+          </>}
           <div className="grid g2">
             <div className="field"><label>Start time</label><input type="time" value={note.start_time} onChange={(e) => setNote({ ...note, start_time: e.target.value })} /></div>
             <div className="field"><label>End time</label><input type="time" value={note.end_time} onChange={(e) => setNote({ ...note, end_time: e.target.value })} /></div>
           </div>
           {!endo && <p className="small muted" style={{ margin: 0 }}>For an admitted patient this also records the surgery, so the post-op day count starts once a Consultant verifies the date.</p>}
-          <div className="row"><button className="teal" disabled={!note.procedure_done.trim()} onClick={() => { onOutcome('done', undefined, note); setMode(''); }}>Save {endo ? 'report' : 'operation note'}</button>
+          <div className="row"><button className="teal" disabled={!note.procedure_done.trim()} onClick={() => { onOutcome('done', undefined, note); setMode(''); }}>{service === 'endoscopy' ? 'Mark completed' : `Save ${endo ? 'report' : 'operation note'}`}</button>
             <button className="ghost" onClick={() => setMode('')}>Back</button></div>
         </div>
       )}
@@ -375,6 +377,7 @@ function listReport(l: OtList, cases: OtCase[], consultant: string | undefined, 
     const w = caseWho(c);
     return [String(i + 1), w.name, w.ageSex, w.id, c.diagnosis ?? '', `${c.procedure}${c.laterality && c.laterality !== 'na' ? ` (${LATERALITY[c.laterality]})` : ''}`,
       c.anaesthesia ?? '', c.serology ?? '', c.position ?? '', [c.surgeon, c.assistants].filter(Boolean).join(' / '),
+      c.booking_id && prep[c.booking_id] ? (prep[c.booking_id].investigations_ok ? 'Complete' : `Pending: ${prep[c.booking_id].investigations_pending ?? '—'}`) : '',
       fmtMinutes(c.expected_duration_min), c.blood_units ? `${c.blood_units} u` : '',
       [c.special_requirements, c.equipment, c.implants_needed && `Implant: ${c.implants_needed}`].filter(Boolean).join('; ')];
   };
@@ -387,7 +390,7 @@ function listReport(l: OtList, cases: OtCase[], consultant: string | undefined, 
     subtitle: `${fmtDate(l.list_date)} · ${SESSIONS[l.session]}${l.planned_start ? ` ${hm(l.planned_start)}–${hm(l.planned_end)}` : ''}${l.ot_room ? ` · ${l.ot_room}` : ''}${consultant ? ` · Consultant: ${consultant}` : ''}${l.anaesthetist ? ` · Anaesthetist: ${l.anaesthetist}` : ''}${l.status === 'draft' ? ' · DRAFT – not yet approved' : ''}`,
     sections: [
       { heading: `Cases · ${active.length}${booked ? ` · booked ${fmtMinutes(booked)}${session != null ? ` of ${fmtMinutes(session)}` : ''}` : ''}`,
-        columns: ['No', 'Patient', 'Age/Sex', 'IP/OP', 'Diagnosis', 'Procedure', 'Anaesthesia', 'Serology', 'Position', 'Surgeon / Assistants', 'Duration', 'Blood', 'Remarks / equipment'], rows: active.map(row), note: l.notes ?? undefined },
+        columns: ['No', 'Patient', 'Age/Sex', 'IP/OP', 'Diagnosis', 'Procedure', 'SA/GA', 'Serology', 'Position', 'Surgeon / Assistants', 'Pre-op investigations', 'Duration', 'Blood', 'Remarks / equipment'], rows: active.map(row), note: l.notes ?? undefined },
       ...(gaps.length ? [{ heading: 'Pre-op work-up incomplete', columns: ['Patient', 'Procedure', 'Pending'], rows: gaps.map((c) => [caseWho(c).name, c.procedure, missing(c).join(', ')]) }] : []),
       ...(needs.length ? [{ heading: 'Equipment, implants and blood to arrange', columns: ['Patient', 'Procedure', 'Equipment', 'Implant', 'Blood'],
         rows: needs.map((c) => [caseWho(c).name, c.procedure, c.equipment ?? '', c.implants_needed ?? '', c.blood_units ? `${c.blood_units} u` : '']) }] : []),
