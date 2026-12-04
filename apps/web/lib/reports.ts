@@ -1,7 +1,7 @@
 'use client';
 import { supabase } from './supabase';
 import type { Census, Inpatient, Ward } from './data';
-import { effective, vitalsLine, statusLabel, type Entry, type Amendment } from './rounds';
+import { effective, vitalsLine, statusLabel, woundLine, drainsLine, ioLine, type Entry, type Amendment } from './rounds';
 import { fmtDate, fmtDateTime } from './format';
 
 export const REPORTS = [
@@ -71,6 +71,8 @@ export function buildFromData(kind: ReportKind, d: ReportData, unitName: string,
     const e = latestFor(p.admission_id);
     const n = countFor(p.admission_id);
     const findings = e ? [e.complaints && `C/o ${e.complaints}`, e.general_exam && `GE: ${e.general_exam}`, e.systemic_exam && `SE: ${e.systemic_exam}`,
+      woundLine(e.wound) && `Wound: ${woundLine(e.wound)}`, drainsLine(e.drains) && `Drains: ${drainsLine(e.drains)}`,
+      ioLine(e.intake_output, e.drains) && `I/O: ${ioLine(e.intake_output, e.drains)}`,
       e.investigation_summary && `Ix: ${e.investigation_summary}`, e.assessment && `Assessment: ${e.assessment}`].filter(Boolean).join('\n') : '';
     const plan = e ? [e.plan, e.consultant_instructions && `Consultant: ${e.consultant_instructions}`, e.discharge_plan && `Discharge: ${e.discharge_plan}`].filter(Boolean).join('\n') : '';
     return [

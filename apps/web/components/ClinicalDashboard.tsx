@@ -8,6 +8,7 @@ import { fmtDateTime } from '@/lib/format';
 import { vitalsLine } from '@/lib/rounds';
 import { useOrders, OrderList, AddOrders, PreopOrders } from './Orders';
 import { Assessments } from './Assessment';
+import { Consults } from './Consults';
 
 type Note = { id: string; chief_complaints: string | null; treatment_history: string | null; vitals: Record<string, string>; local_exam: string | null;
   peripheral_pulses: string | null; created_at: string; author: { full_name: string } | null };
@@ -90,6 +91,8 @@ export function ClinicalDashboard({ patientId, comorbidities, admissionId, plann
         </div>
         <OrderList orders={orders.data ?? []} mode={showHistory ? 'history' : 'active'} onChanged={orders.reload} />
       </div>
+
+      <Consults admissionId={admissionId} />
 
       <div className="card stack" style={{ gap: 8 }}>
         <div className="spread"><h3 style={{ margin: 0 }}>Clinical details</h3>

@@ -7,6 +7,8 @@ import { useLive, must, LIVE_TABLES, type Inpatient, type Ward } from '@/lib/dat
 import { todayLabel, fmtDateTime } from '@/lib/format';
 import { StatusBadge } from '@/components/ui';
 
+type WardFlag = { admission_id: string; priority_flag: boolean; priority_reason: string | null; consults_awaited: number; overdue_tasks: number };
+
 /** Ward-wise list of patients with today's round status. Tap a patient to write their round. */
 export default function RoundsPage() {
   const s = useSession();
@@ -14,21 +16,27 @@ export default function RoundsPage() {
   const me = s.session?.user.id;
   const [pick, setPick] = useState('');
   const [mineOnly, setMineOnly] = useState(false);
+  const [priorityOnly, setPriorityOnly] = useState(false);
 
   const q = useLive(async () => {
-    const [w, p] = await Promise.all([
+    const [w, p, f] = await Promise.all([
       must(supabase.from('wards').select('id, code, name, kind, sort_order').eq('unit_id', unitId!).eq('active', true).order('sort_order')),
       must(supabase.from('v_inpatients').select('*').eq('unit_id', unitId!).order('ward_sort').order('bed_sort')),
+      must(supabase.from('v_ward_flags').select('admission_id, priority_flag, priority_reason, consults_awaited, overdue_tasks').eq('unit_id', unitId!)),
     ]);
-    return { wards: w as Ward[], pts: p as Inpatient[] };
-  }, LIVE_TABLES, [unitId]);
+    const flags = Object.fromEntries((f as WardFlag[]).map((x) => [x.admission_id, x]));
+    return { wards: w as Ward[], pts: p as Inpatient[], flags };
+  }, [...LIVE_TABLES, 'consultations', 'care_tasks'], [unitId]);
 
   const wards = q.data?.wards ?? [];
   const all = q.data?.pts ?? [];
   const ward = pick || 'all';
+  const flags = q.data?.flags ?? {};
+  const priorityCount = all.filter((p) => flags[p.admission_id]?.priority_flag).length;
   const list = all
     .filter((p) => (ward === 'all' ? true : ward === 'none' ? !p.ward_id : p.ward_id === ward))
-    .filter((p) => !mineOnly || p.assigned_pg_id === me);
+    .filter((p) => !mineOnly || p.assigned_pg_id === me)
+    .filter((p) => !priorityOnly || flags[p.admission_id]?.priority_flag);
   const pending = list.filter((p) => p.rounds_today === 0);
   const firstPending = pending[0];
 
@@ -41,6 +49,12 @@ export default function RoundsPage() {
           My patients only
         </label>
       </div>
+      {priorityCount > 0 && (
+        <label className="small row" style={{ gap: 6, margin: 0, color: 'var(--bad)', fontWeight: 600 }}>
+          <input type="checkbox" checked={priorityOnly} onChange={(e) => setPriorityOnly(e.target.checked)} style={{ width: 18, height: 18 }} />
+          High priority only · {priorityCount}
+        </label>
+      )}
 
       <div className="tabs">
         <button className={ward === 'all' ? 'on' : ''} onClick={() => setPick('all')}>All wards {all.filter((p) => !p.rounds_today).length ? `· ${all.filter((p) => !p.rounds_today).length} due` : '· done'}</button>
@@ -66,7 +80,8 @@ export default function RoundsPage() {
       <div className="mobile-list">
         {list.map((p, i) => (<div key={p.admission_id} className="stack" style={{ gap: 8 }}>
           {ward === 'all' && (i === 0 || list[i - 1].ward_id !== p.ward_id) && <h3 style={{ margin: '8px 0 0' }}>{p.ward ?? 'No bed allocated'}</h3>}
-          <Link href={`/round/?a=${p.admission_id}&ward=${ward}`} className="mcard">
+          <Link href={`/round/?a=${p.admission_id}&ward=${ward}`} className="mcard"
+            style={flags[p.admission_id]?.priority_flag ? { borderLeft: '4px solid var(--bad)' } : undefined}>
             <div className="spread">
               <span><b>{p.bed ?? '—'}</b> · {p.full_name} <span className="muted small">{p.age_years}/{p.sex}</span></span>
               <span className="row" style={{ gap: 6 }}>
@@ -75,11 +90,14 @@ export default function RoundsPage() {
               </span>
             </div>
             <div className="muted small">IP {p.ip_number} · {p.diagnosis ?? 'No diagnosis yet'}</div>
+            {flags[p.admission_id]?.priority_flag && <div className="small" style={{ color: 'var(--bad)', fontWeight: 600 }}>High priority · {flags[p.admission_id].priority_reason}</div>}
             <div className="small" style={{ marginTop: 3 }}>
               {p.rounds_today
                 ? <span style={{ color: 'var(--ok)', fontWeight: 600 }}>{p.rounds_today} round{p.rounds_today > 1 ? 's' : ''} today{p.unverified_today ? ` · ${p.unverified_today} not verified` : ' · verified'}</span>
                 : <span style={{ color: 'var(--warn)', fontWeight: 600 }}>Round due{p.last_round_at ? ` · last ${fmtDateTime(p.last_round_at)}` : ''}</span>}
               {p.open_tasks > 0 && <span className="muted"> · {p.open_tasks} open task{p.open_tasks > 1 ? 's' : ''}</span>}
+              {flags[p.admission_id]?.overdue_tasks > 0 && <span style={{ color: 'var(--bad)' }}> · {flags[p.admission_id].overdue_tasks} overdue</span>}
+              {flags[p.admission_id]?.consults_awaited > 0 && <span className="muted"> · {flags[p.admission_id].consults_awaited} opinion{flags[p.admission_id].consults_awaited > 1 ? 's' : ''} awaited</span>}
             </div>
           </Link>
         </div>))}
