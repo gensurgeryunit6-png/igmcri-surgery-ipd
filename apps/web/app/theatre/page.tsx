@@ -1,4 +1,5 @@
 'use client';
+import { IconChip } from '@/components/Icon';
 import Link from 'next/link';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
@@ -25,10 +26,10 @@ export default function OtOverview() {
   }, ['surgery_waitlist', 'ot_lists', 'ot_cases'], [unitId]);
 
   const services = [
-    { key: 'emergency', label: 'Emergency OT', sub: 'emergency bookings', match: (x: W) => x.list_type === 'major' && x.priority === 'emergency', svc: 'major', wait: '/waiting/?s=major', list: '/ot/?s=major', today: '/ot-today/?s=major' },
-    { key: 'major', label: 'Major OT', sub: 'elective and urgent', match: (x: W) => x.list_type === 'major' && x.priority !== 'emergency', svc: 'major', wait: '/waiting/?s=major', list: '/ot/?s=major', today: '/ot-today/?s=major' },
-    { key: 'minor', label: 'Minor OT', sub: 'local anaesthesia cases', match: (x: W) => x.list_type === 'minor', svc: 'minor', wait: '/minor/', list: '/ot/?s=minor', today: '/ot-today/?s=minor' },
-    { key: 'endoscopy', label: 'Endoscopy', sub: 'scheduling only', match: (x: W) => x.list_type === 'endoscopy', svc: 'endoscopy', wait: '/endoscopy/', list: '/endoscopy/', today: '/endoscopy/' },
+    { key: 'emergency', icon: 'ot', label: 'Emergency OT', sub: 'emergency bookings', match: (x: W) => x.list_type === 'major' && x.priority === 'emergency', svc: 'major', wait: '/waiting/?s=major', list: '/ot/?s=major', today: '/ot-today/?s=major' },
+    { key: 'major', icon: 'otList', label: 'Major OT', sub: 'elective and urgent', match: (x: W) => x.list_type === 'major' && x.priority !== 'emergency', svc: 'major', wait: '/waiting/?s=major', list: '/ot/?s=major', today: '/ot-today/?s=major' },
+    { key: 'minor', icon: 'minor', label: 'Minor OT', sub: 'local anaesthesia cases', match: (x: W) => x.list_type === 'minor', svc: 'minor', wait: '/minor/', list: '/ot/?s=minor', today: '/ot-today/?s=minor' },
+    { key: 'endoscopy', icon: 'scope', label: 'Endoscopy', sub: 'scheduling only', match: (x: W) => x.list_type === 'endoscopy', svc: 'endoscopy', wait: '/endoscopy/', list: '/endoscopy/', today: '/endoscopy/' },
   ];
   const w = q.data?.w ?? [];
   const todayCases = (svc: string) => (q.data?.l ?? []).filter((l) => l.service === svc && l.list_date === today)
@@ -49,7 +50,7 @@ export default function OtOverview() {
         const done = sv.key === 'endoscopy' ? mine.filter((x) => x.status === 'completed').length : sv.key === 'emergency' ? mine.filter((x) => x.status === 'completed').length : doneWeek(sv.svc);
         return (
           <div key={sv.key} className="card stack" style={{ gap: 8 }}>
-            <div className="spread"><div><b>{sv.label}</b> <span className="small muted">· {sv.sub}</span></div>
+            <div className="spread"><div className="row" style={{ gap: 10, flexWrap: 'nowrap' }}><IconChip name={sv.icon} size={20} box={38} /><div><b>{sv.label}</b><div className="small muted">{sv.sub}</div></div></div>
               {s.can('ot.prepare') && <Link className="small" href="/admit/">+ Book</Link>}</div>
             <div className="stages">
               <Link className={`stage${workup ? ' hot' : ''}`} href={sv.key === 'minor' || sv.key === 'endoscopy' ? sv.wait : '/preop/'}><b>{workup}</b><span>Work-up pending</span></Link>

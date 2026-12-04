@@ -22,7 +22,7 @@ export const STEPS: Step[] = [
   { key: 'ot', label: 'OT', icon: 'ot', href: '/theatre/', owns: ['/theatre', '/waiting', '/booking', '/preop', '/ot', '/minor', '/endoscopy'],
     subs: [{ href: '/theatre/', label: 'Overview' }, { href: '/waiting/', label: 'Waiting lists' }, { href: '/preop/', label: 'Pre-op' },
       { href: '/ot/', label: 'Make OT list' }, { href: '/ot-today/', label: 'Today’s cases' }, { href: '/minor/', label: 'Minor register' }, { href: '/endoscopy/', label: 'Endoscopy' }] },
-  { key: 'discharge', label: 'Discharge', icon: 'reports', href: '/discharges/', owns: ['/discharges', '/discharge'],
+  { key: 'discharge', label: 'Discharge', icon: 'discharge', href: '/discharges/', owns: ['/discharges', '/discharge'],
     subs: [] },
 ];
 

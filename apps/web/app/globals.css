@@ -294,3 +294,22 @@ a.bed:hover { border-color: var(--teal); text-decoration: none; }
 .bedflow span.ok { background: #e3f3ea; color: var(--ok); }
 .bedflow span.due { background: #fcf0dc; color: var(--warn); }
 .bedflow span.go { background: var(--teal-soft); color: var(--teal); }
+
+/* icon colour families */
+.tile-icon[data-tone] { border-radius: 14px; }
+.tile-icon[data-tone="blue"] { background: #e7f0fc; color: #1f5fb4; }
+.tile-icon[data-tone="teal"] { background: #e2f4f3; color: #0c7d7f; }
+.tile-icon[data-tone="rose"] { background: #fce9ec; color: #b4233f; }
+.tile-icon[data-tone="amber"] { background: #fdf1de; color: #a35a06; }
+.tile-icon[data-tone="violet"] { background: #efe9fa; color: #5b3fa3; }
+.tile-icon[data-tone="green"] { background: #e3f3e8; color: #1d7a45; }
+.tile-icon[data-tone="slate"] { background: #eceff4; color: #3d4a5c; }
+.tile { box-shadow: 0 1px 2px rgba(18,48,90,.05); }
+.tile:hover .tile-icon { transform: translateY(-1px); }
+.tile-icon { transition: transform .15s; }
+/* journey bar: active step sits in a soft pill */
+.dock-item svg { transition: transform .15s; }
+.dock-item.on svg { transform: translateY(-1px); }
+.dock-item.on .dock-pill { background: var(--teal-soft); }
+.dock-pill { display: flex; align-items: center; justify-content: center; width: 54px; height: 30px; border-radius: 15px; }
+.flow-n[data-tone] { background: none; width: 40px; height: 40px; }

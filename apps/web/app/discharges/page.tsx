@@ -1,4 +1,5 @@
 'use client';
+import { IconChip } from '@/components/Icon';
 import Link from 'next/link';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
@@ -45,20 +46,20 @@ export default function Discharges() {
     <div className="stack">
       {q.error && <div className="msg err">{q.error}</div>}
       <div className="card stack" style={{ gap: 8 }}>
-        <h3 style={{ margin: 0 }}>1 · Going home (today / tomorrow)</h3>
+        <div className="row" style={{ gap: 10, flexWrap: 'nowrap' }}><IconChip name="discharge" size={20} box={38} /><h3 style={{ margin: 0 }}>1 · Going home (today / tomorrow)</h3></div>
         <p className="small muted" style={{ margin: 0 }}>Set a planned discharge date on the patient’s Discharge tab to list them here.</p>
         {!going.length && <p className="muted small" style={{ margin: 0 }}>No planned discharges.</p>}
         <div className="mobile-list">{going.map((a) => <Row key={a.id} a={a} right={
           <Link className="btn teal" style={{ padding: '6px 10px' }} href={`/discharge/?a=${a.id}`}>{sum(a) ? `Summary (${sum(a)})` : 'Write summary'}</Link>} />)}</div>
       </div>
       <div className="card stack" style={{ gap: 8 }}>
-        <h3 style={{ margin: 0 }}>2 · Discharged, summary not final</h3>
+        <div className="row" style={{ gap: 10, flexWrap: 'nowrap' }}><IconChip name="summary" size={20} box={38} /><h3 style={{ margin: 0 }}>2 · Discharged, summary not final</h3></div>
         {!noFinal.length && <p className="muted small" style={{ margin: 0 }}>All summaries of the last 30 days are final.</p>}
         <div className="mobile-list">{noFinal.map((a) => <Row key={a.id} a={a} right={
           <Link className="btn ghost" style={{ padding: '6px 10px' }} href={`/discharge/?a=${a.id}`}>{sum(a) ? 'Finish' : 'Write'} · {fmtDate(a.discharged_at!)}</Link>} />)}</div>
       </div>
       <div className="card stack" style={{ gap: 8 }}>
-        <h3 style={{ margin: 0 }}>3 · Follow-up</h3>
+        <div className="row" style={{ gap: 10, flexWrap: 'nowrap' }}><IconChip name="followUp" size={20} box={38} /><h3 style={{ margin: 0 }}>3 · Follow-up</h3></div>
         {!follow.length && <p className="muted small" style={{ margin: 0 }}>No follow-up dates set for patients discharged in the last 30 days.</p>}
         <div className="mobile-list">{follow.map((a) => <Row key={a.id} a={a} right={
           <Link className={`btn ${a.follow_up_on! <= today ? 'teal' : 'ghost'}`} style={{ padding: '6px 10px' }} href={`/opd-visit/?p=${a.patient_id}&t=post_op`}>

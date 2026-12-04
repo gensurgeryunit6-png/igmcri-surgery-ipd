@@ -1,4 +1,5 @@
 'use client';
+import { Logo } from '@/components/Icon';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase, friendlyError, basePath } from '@/lib/supabase';
@@ -56,7 +57,8 @@ export default function LoginPage() {
     <div className="login-wrap">
       <form className="login stack" onSubmit={submit}>
         <div>
-          <div className="inst">Indira Gandhi Medical College &amp; Research Institute</div>
+          <Logo size={64} />
+          <div className="inst" style={{ marginTop: 12 }}>Indira Gandhi Medical College &amp; Research Institute</div>
           <h1 style={{ marginTop: 6 }}>Surgery Unit OS</h1>
           <div className="muted small">Department of General Surgery · Unit VI</div>
         </div>

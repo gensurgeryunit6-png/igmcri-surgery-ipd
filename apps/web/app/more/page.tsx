@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
-import { Icon } from '@/components/Icon';
+import { IconChip } from '@/components/Icon';
 import { SetupChecklist } from '@/components/SetupChecklist';
 import { InstallApp } from '@/components/InstallApp';
 
@@ -12,17 +12,17 @@ export default function MorePage() {
   const items = [
     { href: '/clinical/', label: 'All clinical screens', icon: 'stetho', note: 'Every ward and OPD screen in one place' },
     { href: '/reports/', label: 'Downloads', icon: 'download', note: 'Registers, census and statistics' },
-    { href: '/notifications/', label: 'Notifications', icon: 'reports', note: 'Messages and alerts for you' },
-    { href: '/duty/', label: 'Duty report', icon: 'rounds', note: 'Handover after each duty; faculty review' },
-    { href: '/leave/', label: 'Leave', icon: 'user', note: 'Apply, approve, see who is away' },
-    { href: '/protocols/', label: 'Unit protocols', icon: 'reports', note: 'The unit’s agreed protocols' },
-    { href: '/backup/', label: 'Backup', icon: 'download', perm: 'users.manage', note: 'Download all unit records (weekly)' },
+    { href: '/notifications/', label: 'Notifications', icon: 'bell', note: 'Messages and alerts for you' },
+    { href: '/duty/', label: 'Duty report', icon: 'duty', note: 'Handover after each duty; faculty review' },
+    { href: '/leave/', label: 'Leave', icon: 'leave', note: 'Apply, approve, see who is away' },
+    { href: '/protocols/', label: 'Unit protocols', icon: 'protocols', note: 'The unit’s agreed protocols' },
+    { href: '/backup/', label: 'Backup', icon: 'backup', perm: 'users.manage', note: 'Download all unit records (weekly)' },
     { href: '/personnel/', label: 'Unit personnel', icon: 'team', note: 'Consultants, PGs and interns of the unit' },
     { href: '/users/', label: 'User management', icon: 'team', perm: 'users.manage', note: 'Give or remove access, set roles' },
-    { href: '/settings/', label: 'Wards and beds', icon: 'bed', perm: 'settings.manage', note: 'Ward names, beds, morning report time' },
+    { href: '/settings/', label: 'Wards and beds', icon: 'settings', perm: 'settings.manage', note: 'Ward names, beds, morning report time' },
     { href: '/saved-reports/', label: 'Saved morning reports', icon: 'reports', perm: 'report.generate', note: 'Ward reports saved each morning' },
-    { href: '/help/', label: 'Help', icon: 'reports', note: 'How to use the app, by role' },
-    { href: '/account/', label: 'My account', icon: 'user', note: 'Your profile, role and sign out' },
+    { href: '/help/', label: 'Help', icon: 'help', note: 'How to use the app, by role' },
+    { href: '/account/', label: 'My account', icon: 'account', note: 'Your profile, role and sign out' },
   ].filter((i) => !i.perm || s.can(i.perm));
   return (
     <div className="stack">
@@ -31,7 +31,7 @@ export default function MorePage() {
       <div className="mobile-list">
         {items.map((i) => (
           <Link key={i.href} href={i.href} className="mcard row" style={{ gap: 12, flexWrap: 'nowrap' }}>
-            <span className="tile-icon" style={{ width: 44, height: 44, flexShrink: 0 }}><Icon name={i.icon} size={22} /></span>
+            <IconChip name={i.icon} size={22} box={44} />
             <span><b>{i.label}</b><div className="small muted">{i.note}</div></span>
           </Link>
         ))}
