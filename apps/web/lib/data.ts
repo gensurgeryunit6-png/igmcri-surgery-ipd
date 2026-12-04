@@ -15,6 +15,7 @@ export type Inpatient = {
   ward_kind: string | null; ward_sort: number | null; bed_sort: number | null; diagnosis: string | null;
   last_status: string | null; last_round_at: string | null; rounds_today: number; unverified_today: number;
   open_tasks: number; postop_day: number | null; is_postop: boolean; awaiting_surgery: boolean;
+  pending_tests?: number; surgery_planned_on?: string | null; preop_ready?: boolean | null;
 };
 
 export type Ward = { id: string; code: string; name: string; kind: string; sort_order: number };
