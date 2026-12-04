@@ -6,14 +6,19 @@
     "dev": "next dev",
     "build": "next build",
     "typecheck": "tsc --noEmit",
-    "lint": "next lint"
+    "lint": "next lint",
+    "prebuild": "node scripts/copy-vendor.mjs",
+    "predev": "node scripts/copy-vendor.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",
+    "@tesseract.js-data/eng": "^1.0.0",
     "exceljs": "^4.4.0",
     "next": "^15.5.29",
+    "pdfjs-dist": "^4.10.38",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "tesseract.js": "^5.1.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

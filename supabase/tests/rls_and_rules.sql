@@ -577,6 +577,43 @@ end $$;
 select pg_temp.expect_error($q$select public.place_order((select id from public.admissions limit 1), '{"category":"diet","item":"x"}')$q$, 'no rows');
 reset role;
 
+-- 15d. Investigation reports (0021): draft → verified values; originals untouched; permissions
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+insert into public.lab_reports (patient_id, admission_id, unit_id, report_date, method, raw_text, draft)
+select a.patient_id, a.id, a.unit_id, current_date - 1, 'pdf_text', 'Haemoglobin 9.8 g/dL 13-17', '[{"analyte_code":"hb","value":"9.8"}]'
+from public.admissions a where a.ip_number = 'IP-2020';
+select pg_temp.expect_error($q$insert into public.lab_reports (patient_id, unit_id, report_date, method, status, verified_at)
+  select patient_id, unit_id, current_date, 'manual', 'verified', now() from public.admissions where ip_number = 'IP-2020'$q$, 'row-level security');
+select public.place_order((select id from public.admissions where ip_number = 'IP-2020'), '{"category":"investigation","subtype":"blood","item":"RFT"}');
+select public.verify_lab_report((select id from public.lab_reports where raw_text like 'Haemoglobin%'),
+  '[{"analyte_code":"hb","name":"Haemoglobin","value":"9.8","unit":"g/dL","ref_low":"13","ref_high":"17"},
+    {"analyte_code":"creat","name":"Creatinine","value":"1.0","unit":"mg/dL"},
+    {"name":"Peripheral smear","value":"Microcytic hypochromic"},
+    {"analyte_code":"k","name":"Potassium","value":""}]', null,
+  array[(select id from public.investigations where name = 'RFT' and status = 'pending')]);
+do $$ begin
+  if (select count(*) from public.lab_values) <> 3 then raise exception 'empty row should be skipped, 3 values expected'; end if;
+  if (select flag || '/' || ref_source from public.lab_values where analyte_code = 'hb') <> 'L/report' then raise exception 'Hb flag wrong'; end if;
+  if (select flag || '/' || ref_source from public.lab_values where analyte_code = 'creat') <> 'N/default' then raise exception 'creatinine default range not used'; end if;
+  if (select value_text from public.lab_values where name = 'Peripheral smear') <> 'Microcytic hypochromic' then raise exception 'text value lost'; end if;
+  if (select status || ':' || abnormal::text from public.investigations where name = 'RFT') <> 'resulted:true' then raise exception 'pending investigation not resulted'; end if;
+  if (select status from public.lab_reports where raw_text like 'Haemoglobin%') <> 'verified' then raise exception 'report not verified'; end if;
+end $$;
+select pg_temp.expect_error($q$select public.verify_lab_report((select id from public.lab_reports where raw_text like 'Haemoglobin%'), '[{"name":"x","value":"1"}]')$q$, 'already verified');
+update public.lab_reports set draft = '[]' where raw_text like 'Haemoglobin%';  -- RLS: silently 0 rows once verified
+select pg_temp.expect_error($q$update public.lab_values set value_num = 12$q$, 'permission denied');
+reset role;
+do $$ begin if (select count(*) from public.lab_reports where raw_text like 'Haemoglobin%' and draft::text like '%9.8%') <> 1 then raise exception 'draft changed after verification'; end if; end $$;
+-- interns can see reports but not check them
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000f6');
+insert into public.lab_reports (patient_id, unit_id, report_date, method) select patient_id, unit_id, current_date, 'manual' from public.admissions where ip_number = 'IP-2020' and false;
+select pg_temp.expect_error($q$insert into public.lab_reports (patient_id, unit_id, report_date, method) select patient_id, unit_id, current_date, 'manual' from public.admissions where ip_number = 'IP-2020'$q$, 'row-level security');
+do $$ begin if (select count(*) from public.v_lab_values) <> 3 then raise exception 'intern cannot read values'; end if; end $$;
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000d4');
+do $$ begin if exists (select 1 from public.lab_values) or exists (select 1 from public.lab_reports) then raise exception 'outsider sees lab data'; end if; end $$;
+reset role;
+
 -- 16. audit trail was written
 do $$ begin
   if (select count(*) from public.audit_logs where table_name = 'ward_round_entries') < 3 then raise exception 'audit missing'; end if;
