@@ -17,6 +17,7 @@ import { Dressings } from '@/components/Dressings';
 import { ClinicalDashboard } from '@/components/ClinicalDashboard';
 import { useOrders, OrderList, AddOrders, PreopOrders } from '@/components/Orders';
 import { Assessments } from '@/components/Assessment';
+import { AiDrafts } from '@/components/AiDrafts';
 import { LabsTab } from '@/components/Labs';
 
 type Patient = { id: string; uhid: string; full_name: string; age_years: number | null; sex: string;
@@ -102,6 +103,7 @@ function PatientView() {
 
       {shown === 'dashboard' && active && <ClinicalDashboard patientId={p.id} comorbidities={p.comorbidities ?? []} admissionId={active.id}
         plannedProcedure={active.planned_procedure} onPhotos={() => setTab('photos')} onLabs={() => setTab('labs')} />}
+      {shown === 'dashboard' && <AiDrafts patientId={p.id} />}
       {shown === 'orders' && current && <OrdersTab admissionId={current.id} patientId={p.id} plannedProcedure={current.planned_procedure} active={!!active} />}
       {shown === 'exam' && current && <Assessments admissionId={current.id} active={!!active} />}
       {shown === 'labs' && <LabsTab patientId={p.id} admissionId={active?.id ?? null} sex={p.sex} />}
