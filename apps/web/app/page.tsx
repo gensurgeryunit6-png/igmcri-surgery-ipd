@@ -1,4 +1,5 @@
 'use client';
+import { IconChip } from '@/components/Icon';
 import Link from 'next/link';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
@@ -121,16 +122,16 @@ export default function Home() {
       <div className="small" style={{ fontWeight: 700, color: 'var(--navy)', margin: '4px 2px -4px' }}>Patient journey</div>
       <div className="flow">
         {[
-          { n: 1, t: 'OPD', h: '/opd/', chips: [`${d?.opdToday ?? '–'} seen today`, 'register · follow-up'] },
-          { n: 2, t: 'Admit / book', h: '/admit/', chips: [`${c?.new_admissions ?? '–'} admitted today`, 'ward · OT · endoscopy together'] },
-          { n: 3, t: 'Ward', h: '/wards/', chips: [`${c?.total_admitted ?? '–'} inpatients`, `MSW ${c?.male_ward ?? '–'} · FSW ${c?.female_ward ?? '–'} · SICU ${c?.sicu ?? '–'} · SW ${c?.special_ward ?? '–'}`,
+          { n: 1, i: 'opd', t: 'OPD', h: '/opd/', chips: [`${d?.opdToday ?? '–'} seen today`, 'register · follow-up'] },
+          { n: 2, i: 'addUser', t: 'Admit / book', h: '/admit/', chips: [`${c?.new_admissions ?? '–'} admitted today`, 'ward · OT · endoscopy together'] },
+          { n: 3, i: 'bed', t: 'Ward', h: '/wards/', chips: [`${c?.total_admitted ?? '–'} inpatients`, `MSW ${c?.male_ward ?? '–'} · FSW ${c?.female_ward ?? '–'} · SICU ${c?.sicu ?? '–'} · SW ${c?.special_ward ?? '–'}`,
             `${c?.rounds_pending ?? '–'} rounds due`, `${c?.postoperative ?? '–'} post-op`], hot: !!c?.rounds_pending },
-          { n: 4, t: 'OT', h: '/theatre/', chips: [`Today: major ${d?.major ?? '–'} · minor ${d?.minor ?? '–'} · scopy ${d?.endo ?? '–'}`, `${d?.preopPending ?? '–'} pre-op pending`, `${d?.waiting ?? '–'} waiting`], hot: !!d?.preopPending },
-          { n: 5, t: 'Discharge & follow-up', h: '/discharges/', chips: [`${c?.planned_discharge ?? '–'} planned`, `${d?.sumDrafts ?? '–'} summaries in draft`] },
+          { n: 4, i: 'ot', t: 'OT', h: '/theatre/', chips: [`Today: major ${d?.major ?? '–'} · minor ${d?.minor ?? '–'} · scopy ${d?.endo ?? '–'}`, `${d?.preopPending ?? '–'} pre-op pending`, `${d?.waiting ?? '–'} waiting`], hot: !!d?.preopPending },
+          { n: 5, i: 'discharge', t: 'Discharge & follow-up', h: '/discharges/', chips: [`${c?.planned_discharge ?? '–'} planned`, `${d?.sumDrafts ?? '–'} summaries in draft`] },
         ].map((x) => (
           <Link key={x.n} href={x.h} className="flow-card">
-            <span className="flow-n">{x.n}</span>
-            <span style={{ flex: 1, minWidth: 0 }}><b>{x.t}</b><span className="chips small muted">{x.chips.map((ch) => <span key={ch}>{ch}</span>)}</span></span>
+            <IconChip name={x.i} size={22} box={44} />
+            <span style={{ flex: 1, minWidth: 0 }}><b>{x.n}. {x.t}</b><span className="chips small muted">{x.chips.map((ch) => <span key={ch}>{ch}</span>)}</span></span>
             <span style={{ color: x.hot ? 'var(--warn)' : 'var(--teal)', fontSize: 20 }}>›</span>
           </Link>
         ))}

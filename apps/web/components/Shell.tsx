@@ -6,7 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { STEPS, StepTabs, stepOf } from './Journey';
 import { useSession } from '@/lib/session';
 import { supabase, friendlyError } from '@/lib/supabase';
-import { Icon } from './Icon';
+import { Icon, Logo } from './Icon';
 
 // Title shown in the app bar for each screen.
 const TITLES: [string, string][] = [
@@ -37,9 +37,12 @@ export function Shell({ children }: { children: ReactNode }) {
     <div className="app">
       <header className="appbar">
         {isHome ? (
-          <div className="appbar-brand">
+          <div className="appbar-brand row" style={{ gap: 10, flexWrap: 'nowrap' }}>
+            <Logo size={38} />
+            <div style={{ minWidth: 0 }}>
             <b>SURGERY UNIT OS</b>
             <span>IGMCRI · General Surgery · {s.unit?.name ?? ''}</span>
+            </div>
           </div>
         ) : (
           <>
@@ -73,7 +76,7 @@ function Dock({ path }: { path: string }) {
     <nav className="dock" aria-label="Patient journey">
       {STEPS.map((st, i) => (
         <Link key={st.key} href={st.href} className={`dock-item${cur === st.key ? ' on' : ''}`} aria-current={cur === st.key ? 'page' : undefined} aria-label={st.label}>
-          <Icon name={st.icon} size={cur === st.key ? 28 : 25} />
+          <span className="dock-pill"><Icon name={st.icon} size={23} /></span>
           <span>{i + 1}. {st.label}</span>
         </Link>
       ))}
