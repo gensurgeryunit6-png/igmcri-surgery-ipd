@@ -18,6 +18,7 @@ import { ClinicalDashboard } from '@/components/ClinicalDashboard';
 import { useOrders, OrderList, AddOrders, PreopOrders } from '@/components/Orders';
 import { Assessments } from '@/components/Assessment';
 import { AiDrafts } from '@/components/AiDrafts';
+import { JourneyBar } from '@/components/Journey';
 import { LabsTab } from '@/components/Labs';
 
 type Patient = { id: string; uhid: string; full_name: string; age_years: number | null; sex: string;
@@ -92,9 +93,10 @@ function PatientView() {
         )}
       </div>
 
-      <div className="tabs steps">
-        {TABS.filter((t) => (t.needsActive ? active : current || !t.needsAdmission)).map((t) => (
-          <button key={t.key} className={shown === t.key ? 'on' : ''} onClick={() => setTab(t.key)}>{t.step ? `${t.step}. ` : ''}{t.label}</button>
+      <JourneyBar patientId={p.id} shown={shown} onTab={setTab} />
+      <div className="tabs">
+        {TABS.filter((t) => !t.step && (t.needsActive ? active : current || !t.needsAdmission)).map((t) => (
+          <button key={t.key} className={shown === t.key ? 'on' : ''} onClick={() => setTab(t.key)}>{t.label}</button>
         ))}
       </div>
       {!active && current && ['rounds', 'surgery', 'discharge', 'orders', 'exam'].includes(shown) && (
@@ -155,7 +157,7 @@ const TABS: { key: string; label: string; step?: number; needsAdmission?: boolea
   { key: 'discharge', label: 'Discharge', step: 4, needsAdmission: true },
   { key: 'followup', label: 'Follow-up', step: 5 },
   { key: 'photos', label: 'Photos' },
-  { key: 'history', label: 'History' },
+  { key: 'history', label: 'Visits & history' },
 ];
 
 /** Orders tab: active and past orders, with Add orders and Pre-op orders. */

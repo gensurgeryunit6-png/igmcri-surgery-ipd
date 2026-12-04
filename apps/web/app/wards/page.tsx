@@ -64,6 +64,12 @@ export default function WardBoard() {
                     <div style={{ fontWeight: 600, lineHeight: 1.25 }}>{p.full_name}</div>
                     <div className="muted">{p.age_years ?? '?'} / {p.sex}</div>
                     <div style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{p.diagnosis ?? <span className="muted">No diagnosis yet</span>}</div>
+                    <div className="bedflow">
+                      <span className={p.rounds_today ? 'ok' : 'due'}>{p.rounds_today ? '✓ Round' : 'Round due'}</span>
+                      {p.awaiting_surgery && <span className={p.preop_ready ? 'ok' : 'due'}>{p.surgery_planned_on ? `OT ${p.surgery_planned_on.slice(8, 10)}/${p.surgery_planned_on.slice(5, 7)}` : p.preop_ready ? 'OT ready' : 'Pre-op'}</span>}
+                      {!!p.pending_tests && <span>{p.pending_tests} tests</span>}
+                      {p.planned_discharge_on && <span className="go">Home {p.planned_discharge_on.slice(8, 10)}/{p.planned_discharge_on.slice(5, 7)}</span>}
+                    </div>
                   </Link>
                 );
               })}

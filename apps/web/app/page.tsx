@@ -5,10 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { useLive, must, LIVE_TABLES, type Census } from '@/lib/data';
 import { todayLabel } from '@/lib/format';
 import { todayIst } from '@/lib/workflow';
-import { SetupChecklist } from '@/components/SetupChecklist';
-import { Icon } from '@/components/Icon';
 import { roleName } from '@/components/Shell';
-import { InstallApp } from '@/components/InstallApp';
 
 
 // The existing OPD Minor OT Manager, kept as it is and opened from here.
@@ -22,7 +19,7 @@ export default function Home() {
 
   const live = useLive(async () => {
     const today = todayIst();
-    const [c, pts, n, lists, wait, inv, tasks, mePeople, labs, ai] = await Promise.all([
+    const [c, pts, n, lists, wait, inv, tasks, mePeople, labs, ai, opdToday, sumDrafts] = await Promise.all([
       must(supabase.from('v_census_today').select('*').eq('unit_id', unitId!).maybeSingle()),
       must(supabase.from('v_inpatients').select('admission_id, assigned_pg_id, pg_person_id, intern_person_id, rounds_today, unverified_today, awaiting_surgery, preop_ready').eq('unit_id', unitId!)),
       must(supabase.from('notifications').select('id', { count: 'exact', head: false }).is('read_at', null).limit(50)),
@@ -33,6 +30,8 @@ export default function Home() {
       must(supabase.from('unit_personnel').select('id').eq('unit_id', unitId!).eq('user_id', me!)),
       must(supabase.from('lab_reports').select('id').eq('unit_id', unitId!).eq('status', 'pending')),
       must(supabase.from('ai_drafts').select('id').eq('unit_id', unitId!).eq('status', 'draft')),
+      must(supabase.from('opd_visits').select('id').eq('unit_id', unitId!).gte('visit_at', `${today}T00:00:00+05:30`)),
+      must(supabase.from('discharge_summaries').select('id').eq('unit_id', unitId!).eq('status', 'draft')),
     ]);
     const [duty, leave] = await Promise.all([
       s.can('duty.review') ? must(supabase.from('duty_reports').select('id').eq('unit_id', unitId!).eq('status', 'submitted').neq('submitted_by', me!)) : Promise.resolve([]),
@@ -57,6 +56,7 @@ export default function Home() {
         + t.filter((x) => x.status !== 'done' && mine.has(x.assigned_person_id ?? '')).length,
       toVerifyTasks: t.filter((x) => x.status === 'done').length,
       labsToCheck: (labs as unknown[]).length, aiDrafts: (ai as unknown[]).length,
+      opdToday: (opdToday as unknown[]).length, sumDrafts: (sumDrafts as unknown[]).length,
       dutyToReview: (duty as unknown[]).length, leaveToApprove: (leave as unknown[]).length,
     };
   }, [...LIVE_TABLES, 'lab_reports', 'ai_drafts', 'notifications', 'ot_lists', 'ot_cases', 'care_tasks', 'investigations', 'duty_reports', 'leave_requests'], [unitId]);
@@ -105,22 +105,7 @@ export default function Home() {
       </div>
 
       <div className="card" style={{ padding: 12 }}>
-        <div className="small" style={{ fontWeight: 700, color: 'var(--navy)', marginBottom: 6 }}>Today in the unit</div>
-        <div className="countgrid">
-          {[
-            { n: c?.male_ward, l: 'Male ward', h: '/census/?k=male' }, { n: c?.female_ward, l: 'Female ward', h: '/census/?k=female' },
-            { n: c?.sicu, l: 'SICU', h: '/census/?k=sicu' }, { n: c?.special_ward, l: 'Specialty ward', h: '/census/?k=special' },
-            { n: d?.preopPending, l: 'Pre-op pending', h: '/preop/' }, { n: d?.mineToday, l: 'My work today', h: '/my-work/' },
-            { n: d?.major, l: 'Major OT today', h: '/ot-today/?s=major' }, { n: d?.minor, l: 'Minor OT today', h: '/ot-today/?s=minor' },
-            { n: d?.endo, l: 'Endoscopy today', h: '/ot-today/?s=endoscopy' }, { n: c?.postoperative, l: 'Post-op', h: '/census/?k=postop' },
-            { n: d?.pendingTests, l: 'Reports pending', h: '/tasks/?v=tests' }, { n: d?.waiting, l: 'Waiting list', h: '/waiting/' },
-            { n: c?.planned_discharge, l: 'Planned discharge', h: '/census/?k=discharge' }, { n: d?.myTasks, l: 'My tasks', h: '/tasks/' },
-          ].map((x) => <Link key={x.l} href={x.h} className="count"><b>{x.n ?? '–'}</b><span>{x.l}</span></Link>)}
-        </div>
-      </div>
-
-      <div className="card" style={{ padding: 12 }}>
-        <div className="small" style={{ fontWeight: 700, color: 'var(--navy)', marginBottom: 6 }}>Pending tasks</div>
+        <div className="small" style={{ fontWeight: 700, color: 'var(--navy)', marginBottom: 6 }}>Next for you</div>
         {tasks.length === 0 ? <div className="small muted">Nothing pending for you right now.</div> : (
           <div className="stack" style={{ gap: 6 }}>
             {tasks.map((t) => (
@@ -133,20 +118,22 @@ export default function Home() {
       </div>
       {live.error && <div className="msg err">{live.error}</div>}
 
-      <InstallApp />
-
-      <SetupChecklist />
-      <div className="bigbtns">
-        <Link href="/clinical/" className="bigbtn">
-          <span className="tile-icon"><Icon name="stetho" size={30} /></span>
-          <span><b>Clinical</b><small>OPD · Inpatients · Ward rounds · Tasks</small></span>
-          {!!((s.can('round.write') ? c?.rounds_pending ?? 0 : 0) + (d?.myTasks ?? 0) + toVerify) && <span className="tile-badge">{(s.can('round.write') ? c?.rounds_pending ?? 0 : 0) + (d?.myTasks ?? 0) + toVerify}</span>}
-        </Link>
-        <Link href="/theatre/" className="bigbtn">
-          <span className="tile-icon"><Icon name="ot" size={30} /></span>
-          <span><b>Operation theatre</b><small>Waiting list · Pre-op · OT lists · Endoscopy</small></span>
-          {!!d?.preopPending && <span className="tile-badge">{d.preopPending}</span>}
-        </Link>
+      <div className="small" style={{ fontWeight: 700, color: 'var(--navy)', margin: '4px 2px -4px' }}>Patient journey</div>
+      <div className="flow">
+        {[
+          { n: 1, t: 'OPD', h: '/opd/', chips: [`${d?.opdToday ?? '–'} seen today`, 'register · follow-up'] },
+          { n: 2, t: 'Admit / book', h: '/admit/', chips: [`${c?.new_admissions ?? '–'} admitted today`, 'ward · OT · endoscopy together'] },
+          { n: 3, t: 'Ward', h: '/wards/', chips: [`${c?.total_admitted ?? '–'} inpatients`, `MSW ${c?.male_ward ?? '–'} · FSW ${c?.female_ward ?? '–'} · SICU ${c?.sicu ?? '–'} · SW ${c?.special_ward ?? '–'}`,
+            `${c?.rounds_pending ?? '–'} rounds due`, `${c?.postoperative ?? '–'} post-op`], hot: !!c?.rounds_pending },
+          { n: 4, t: 'OT', h: '/theatre/', chips: [`Today: major ${d?.major ?? '–'} · minor ${d?.minor ?? '–'} · scopy ${d?.endo ?? '–'}`, `${d?.preopPending ?? '–'} pre-op pending`, `${d?.waiting ?? '–'} waiting`], hot: !!d?.preopPending },
+          { n: 5, t: 'Discharge & follow-up', h: '/discharges/', chips: [`${c?.planned_discharge ?? '–'} planned`, `${d?.sumDrafts ?? '–'} summaries in draft`] },
+        ].map((x) => (
+          <Link key={x.n} href={x.h} className="flow-card">
+            <span className="flow-n">{x.n}</span>
+            <span style={{ flex: 1, minWidth: 0 }}><b>{x.t}</b><span className="chips small muted">{x.chips.map((ch) => <span key={ch}>{ch}</span>)}</span></span>
+            <span style={{ color: x.hot ? 'var(--warn)' : 'var(--teal)', fontSize: 20 }}>›</span>
+          </Link>
+        ))}
       </div>
     </div>
   );

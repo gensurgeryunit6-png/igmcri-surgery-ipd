@@ -3,11 +3,15 @@ import Link from 'next/link';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { Icon } from '@/components/Icon';
+import { SetupChecklist } from '@/components/SetupChecklist';
+import { InstallApp } from '@/components/InstallApp';
 
 /** Everything that is not a daily module: administration, history, help. */
 export default function MorePage() {
   const s = useSession();
   const items = [
+    { href: '/clinical/', label: 'All clinical screens', icon: 'stetho', note: 'Every ward and OPD screen in one place' },
+    { href: '/reports/', label: 'Downloads', icon: 'download', note: 'Registers, census and statistics' },
     { href: '/notifications/', label: 'Notifications', icon: 'reports', note: 'Messages and alerts for you' },
     { href: '/duty/', label: 'Duty report', icon: 'rounds', note: 'Handover after each duty; faculty review' },
     { href: '/leave/', label: 'Leave', icon: 'user', note: 'Apply, approve, see who is away' },
@@ -22,6 +26,8 @@ export default function MorePage() {
   ].filter((i) => !i.perm || s.can(i.perm));
   return (
     <div className="stack">
+      <SetupChecklist />
+      <InstallApp />
       <div className="mobile-list">
         {items.map((i) => (
           <Link key={i.href} href={i.href} className="mcard row" style={{ gap: 12, flexWrap: 'nowrap' }}>
