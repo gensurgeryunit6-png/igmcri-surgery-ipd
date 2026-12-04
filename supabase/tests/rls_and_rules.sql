@@ -614,6 +614,66 @@ select pg_temp.as_user('00000000-0000-0000-0000-0000000000d4');
 do $$ begin if exists (select 1 from public.lab_values) or exists (select 1 from public.lab_reports) then raise exception 'outsider sees lab data'; end if; end $$;
 reset role;
 
+-- 15e. Claude bridge (0022): de-identified reads, drafts only, logged; app users cannot call the tools
+-- (runs as the database owner, like the Supabase connector)
+insert into public.ward_round_entries (admission_id, unit_id, round_type, clinical_status, complaints, plan)
+select id, unit_id, 'morning', 'stable', 'Route says pain is better; call 9876543210', 'Plan per Route Test, IP IP-2020' from public.admissions where ip_number = 'IP-2020';
+do $$
+declare ref text; s jsonb; c jsonb; t text; d uuid; k text;
+begin
+  ref := claude.find_ref('test-0020');
+  if ref !~ '^P-[0-9A-F]{6}$' then raise exception 'bad ref %', ref; end if;
+  if claude.find_ref('IP-2020') <> ref then raise exception 'IP number lookup differs'; end if;
+  if claude.find_ref('nobody') is not null then raise exception 'unknown identifier gave a ref'; end if;
+  c := claude.unit_census('VI');
+  s := claude.patient_summary(ref);
+  t := c::text || s::text || claude.patient_labs(ref)::text || claude.pending_work('VI')::text
+       || claude.ot_schedule(null, 'VI')::text || claude.ot_stats(null, 'VI')::text || claude.help();
+  foreach k in array array['Route Test', 'TEST-0020', 'IP-2020', '9000000020', '9876543210', 'Ravi Kumar', 'TEST-0001', '9000000001'] loop
+    if position(lower(k) in lower(t)) > 0 then raise exception 'identifier "%" leaked to Claude', k; end if;
+  end loop;
+  if position(ref in c::text) = 0 then raise exception 'census lacks the code'; end if;
+  if s->'ward_rounds_last_5'->0->>'complaints' <> '[patient] says pain is better; call [number]' then raise exception 'redaction wrong: %', s->'ward_rounds_last_5'->0->>'complaints'; end if;
+  if jsonb_array_length(s->'latest_labs') <> 3 or jsonb_array_length(s->'active_orders') < 1 then raise exception 'summary incomplete'; end if;
+  d := claude.save_draft(ref, 'discharge_summary', 'Discharge draft', 'Draft text',
+         '{"diagnosis":"Left inguinal hernia","course":"Uneventful","medications":"AI meds"}', '["patient_summary"]');
+  if (select count(*) from claude.access_log) < 9 then raise exception 'calls not logged'; end if;
+  if exists (select 1 from claude.access_log where args::text ilike '%test-0020%' or args::text ilike '%IP-2020%') then raise exception 'identifier in access log'; end if;
+  if (select patient_id from public.ai_drafts where id = d) <> (select id from public.patients where uhid = 'TEST-0020') then raise exception 'draft not linked'; end if;
+end $$;
+select pg_temp.expect_error($q$select claude.save_draft('P-000000', 'other', 'x', 'y')$q$, 'Unknown patient code');
+select pg_temp.expect_error($q$select claude.save_draft(null, 'prescription', 'x', 'y')$q$, 'check constraint');
+-- app users: no access to the tools or the log; drafts readable by the unit; review needs round.write
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+select pg_temp.expect_error($q$select claude.unit_census('VI')$q$, 'permission denied');
+select pg_temp.expect_error($q$select * from claude.access_log$q$, 'permission denied');
+select pg_temp.expect_error($q$select private.patient_ref(gen_random_uuid())$q$, 'permission denied');
+select pg_temp.expect_error($q$insert into public.ai_drafts (unit_id, kind, title, body) select unit6, 'other', 'x', 'y' from ctx$q$, 'permission denied');
+do $$ begin
+  if (select count(*) from public.ai_drafts) <> 1 then raise exception 'PG cannot see draft'; end if;
+  if (select full_name from public.ai_patient_refs((select id from public.units where code = 'VI')) where ref like 'P-%' and full_name = 'Route Test') is null then raise exception 'ref map missing'; end if;
+end $$;
+select pg_temp.expect_error($q$select public.claude_access_log(unit6) from ctx$q$, 'permission denied');
+select pg_temp.expect_error($q$select public.review_ai_draft((select id from public.ai_drafts), 'discard', null, '')$q$, 'reason');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000f6');
+select pg_temp.expect_error($q$select public.review_ai_draft((select id from public.ai_drafts), 'accept')$q$, 'permission');
+reset role;
+-- faculty: a doctor's own discharge text is kept; AI fills only empty fields
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b2');
+insert into public.discharge_summaries (admission_id, content) select id, '{"diagnosis":"Doctor wrote this"}' from public.admissions where ip_number = 'IP-2020';
+select public.review_ai_draft((select id from public.ai_drafts), 'accept_to_discharge', 'Edited by doctor');
+do $$ begin
+  if (select content->>'diagnosis' || '|' || (content->>'course') from public.discharge_summaries s join public.admissions a on a.id = s.admission_id where a.ip_number = 'IP-2020') <> 'Doctor wrote this|Uneventful' then raise exception 'discharge merge wrong'; end if;
+  if (select status || '|' || final_text from public.ai_drafts) <> 'accepted|Edited by doctor' then raise exception 'draft not accepted'; end if;
+  if (select count(*) from public.claude_access_log((select id from public.units where code = 'VI'))) < 9 then raise exception 'faculty cannot read access log'; end if;
+end $$;
+select pg_temp.expect_error($q$select public.review_ai_draft((select id from public.ai_drafts), 'discard', null, 'again')$q$, 'already accepted');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000d4');
+do $$ begin if exists (select 1 from public.ai_drafts) then raise exception 'outsider sees drafts'; end if; end $$;
+reset role;
+
 -- 16. audit trail was written
 do $$ begin
   if (select count(*) from public.audit_logs where table_name = 'ward_round_entries') < 3 then raise exception 'audit missing'; end if;
