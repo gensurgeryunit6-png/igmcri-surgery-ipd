@@ -1,7 +1,9 @@
 'use client';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { Suspense, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { STEPS, StepTabs, stepOf } from './Journey';
 import { useSession } from '@/lib/session';
 import { supabase, friendlyError } from '@/lib/supabase';
 import { Icon } from './Icon';
@@ -10,7 +12,7 @@ import { Icon } from './Icon';
 const TITLES: [string, string][] = [
   ['/my-work', 'My work today'], ['/lab-check', 'Reports to check'], ['/ai-drafts', 'AI drafts'], ['/allocation', 'Allocation'], ['/admit', 'Admit / book'], ['/minor', 'Minor OT register'], ['/endoscopy', 'Endoscopy planner'], ['/rounds', 'Ward rounds'], ['/round', 'Ward round'], ['/verify', 'Review rounds'], ['/reports', 'Downloads'],
   ['/census', 'Inpatients'], ['/wards', 'Inpatient dashboard'], ['/patients', 'Patients'], ['/patient', 'Patient'],
-  ['/users', 'User management'], ['/more', 'More'], ['/notifications', 'Notifications'], ['/settings', 'Wards and beds'], ['/discharge', 'Discharge summary'], ['/saved-reports', 'Saved morning reports'], ['/account', 'My account'], ['/personnel', 'Unit personnel'], ['/opd-visit', 'OPD visit'], ['/opd', 'OPD'], ['/waiting', 'Waiting list'], ['/booking', 'Booking'], ['/ot-list', 'OT list'], ['/ot-today', 'Today’s cases'], ['/ot', 'OT lists'], ['/preop', 'Pre-op work-up'], ['/tasks', 'Tasks'], ['/clinical', 'Clinical'], ['/backup', 'Backup'], ['/duty', 'Duty report'], ['/leave', 'Leave'], ['/protocols', 'Unit protocols'], ['/help', 'Help'], ['/theatre', 'Operation theatre'],
+  ['/users', 'User management'], ['/more', 'More'], ['/notifications', 'Notifications'], ['/settings', 'Wards and beds'], ['/discharge', 'Discharge summary'], ['/saved-reports', 'Saved morning reports'], ['/account', 'My account'], ['/personnel', 'Unit personnel'], ['/opd-visit', 'OPD visit'], ['/opd', 'OPD'], ['/waiting', 'Waiting list'], ['/booking', 'Booking'], ['/ot-list', 'OT list'], ['/ot-today', 'Today’s cases'], ['/ot', 'OT lists'], ['/preop', 'Pre-op work-up'], ['/tasks', 'Tasks'], ['/clinical', 'Clinical'], ['/backup', 'Backup'], ['/duty', 'Duty report'], ['/leave', 'Leave'], ['/protocols', 'Unit protocols'], ['/help', 'Help'], ['/theatre', 'OT overview'], ['/discharges', 'Discharge & follow-up'],
 ];
 const PUBLIC_PATHS = ['/login', '/reset'];
 
@@ -46,47 +48,36 @@ export function Shell({ children }: { children: ReactNode }) {
           </>
         )}
         <div className="appbar-actions">
+          {!isHome && <Link className="icon-btn" href="/" aria-label="Home"><Icon name="home" /></Link>}
           {!path.startsWith('/patients') && <Link className="icon-btn" href="/patients/" aria-label="Search patients"><Icon name="search" /></Link>}
-          {isHome && <Link className="icon-btn" href="/account/" aria-label="My account"><Icon name="user" /></Link>}
+          <Link className="icon-btn" href="/more/" aria-label="More: notifications, duty, leave, settings, account"><Icon name="more" /></Link>
         </div>
       </header>
+      {s.unit && <Suspense><StepTabsHere path={path} /></Suspense>}
       <main className="screen">
         {!s.unit ? <NoRole /> : children}
       </main>
-      {s.unit && <Dock path={path} canAdd={s.can('patient.write')} />}
+      {s.unit && <Dock path={path} />}
     </div>
   );
 }
 
-/** Bottom dock: Home, Clinical, Theatre, Downloads, More; floating + to register a new patient. */
-function Dock({ path, canAdd }: { path: string; canAdd: boolean }) {
-  const items = [
-    { href: '/', label: 'Home', icon: 'homeRing', on: path === '/' },
-    { href: '/clinical/', label: 'Clinical', icon: 'stetho', on: ['/clinical', '/opd', '/census', '/wards', '/round', '/verify', '/tasks', '/patient', '/discharge'].some((p) => path.startsWith(p)) },
-    { href: '/theatre/', label: 'Theatre', icon: 'ot', on: ['/theatre', '/waiting', '/booking', '/preop', '/ot', '/ot-today'].some((p) => path.startsWith(p)) },
-    { href: '/reports/', label: 'Downloads', icon: 'download', on: path.startsWith('/reports') || path.startsWith('/saved-reports') },
-    { href: '/more/', label: 'More', icon: 'more', on: ['/more', '/duty', '/leave', '/protocols', '/backup', '/personnel', '/users', '/settings', '/account', '/notifications', '/help'].some((p) => path.startsWith(p)) },
-  ];
-  const showFab = canAdd && !path.startsWith('/patients') && !path.startsWith('/discharge');
+function StepTabsHere({ path }: { path: string }) {
+  return <StepTabs path={path} search={useSearchParams().toString()} />;
+}
+
+/** Bottom bar: the patient's path through the unit — OPD → Admit → Ward → OT → Discharge. Home and More are in the top bar. */
+function Dock({ path }: { path: string }) {
+  const cur = stepOf(path)?.key;
   return (
-    <>
-      {showFab && (
-        <Link href="/patients/?new=1" className="fab" aria-label="Register new patient">
-          <svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true" strokeWidth="3" strokeLinecap="butt">
-            <path d="M12 3v9" stroke="var(--navy)" /><path d="M12 12h9" stroke="var(--teal)" />
-            <path d="M12 12v9" stroke="var(--teal)" /><path d="M3 12h9" stroke="var(--navy)" />
-          </svg>
+    <nav className="dock" aria-label="Patient journey">
+      {STEPS.map((st, i) => (
+        <Link key={st.key} href={st.href} className={`dock-item${cur === st.key ? ' on' : ''}`} aria-current={cur === st.key ? 'page' : undefined} aria-label={st.label}>
+          <Icon name={st.icon} size={cur === st.key ? 28 : 25} />
+          <span>{i + 1}. {st.label}</span>
         </Link>
-      )}
-      <nav className="dock" aria-label="Main">
-        {items.map((it) => (
-          <Link key={it.href} href={it.href} className={`dock-item${it.on ? ' on' : ''}`} aria-current={it.on ? 'page' : undefined} aria-label={it.label}>
-            <Icon name={it.icon} size={it.on ? 30 : 27} />
-            <span>{it.label}</span>
-          </Link>
-        ))}
-      </nav>
-    </>
+      ))}
+    </nav>
   );
 }
 
