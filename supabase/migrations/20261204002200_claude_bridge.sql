@@ -339,3 +339,7 @@ begin
     alter publication supabase_realtime add table public.ai_drafts;
   end if;
 end $$;
+
+-- Supabase's default grants give app roles write access on new public tables; drafts are written only by claude.save_draft.
+revoke all on public.ai_drafts from anon, authenticated;
+grant select on public.ai_drafts to authenticated;
