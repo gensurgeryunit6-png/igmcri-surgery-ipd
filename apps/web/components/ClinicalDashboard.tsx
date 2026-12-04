@@ -81,7 +81,7 @@ export function ClinicalDashboard({ patientId, comorbidities, admissionId, plann
         {s.can('ipd.write') && <button style={{ padding: 14 }} onClick={() => setPanel('preop')}>Pre-op orders</button>}
         <button className="ghost" style={{ padding: 14 }} onClick={() => setPanel('exam')}>History & exam</button>
         {s.can('round.write') && <Link className="btn ghost" style={{ padding: 14 }} href={`/round/?a=${admissionId}`}>Write round</Link>}
-        <button className="ghost" style={{ padding: 14 }} onClick={onLabs}>Labs & reports</button>
+        <button className="ghost" style={{ padding: 14 }} onClick={onLabs}>📷 Lab report → values</button>
       </div>
 
       <div className="card stack" style={{ gap: 8, borderColor: overdue ? 'var(--bad)' : undefined }}>
