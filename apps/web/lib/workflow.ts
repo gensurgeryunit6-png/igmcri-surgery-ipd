@@ -24,7 +24,7 @@ export const SESSIONS: Record<string, string> = { morning: 'Morning', afternoon:
 export const CASE_STATUS: Record<string, string> = { planned: 'Planned', done: 'Done', postponed: 'Postponed', cancelled: 'Cancelled' };
 
 export const TASK_STATUS: Record<string, string> = {
-  open: 'Pending', in_progress: 'In progress', done: 'Completed', verified: 'Verified', cancelled: 'Cancelled',
+  open: 'Pending', in_progress: 'In progress', done: 'Completed', verified: 'Verified', cancelled: 'Cancelled', not_applicable: 'Not applicable',
 };
 export const TASK_KIND: Record<string, string> = {
   task: 'Clinical task', investigation: 'Collect report', dressing: 'Supervised dressing', preop: 'Pre-op work-up',
