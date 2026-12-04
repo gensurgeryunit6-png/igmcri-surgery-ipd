@@ -11,6 +11,7 @@ export default function WardBoard() {
   const s = useSession();
   const unitId = s.unit?.id;
   const [pick, setPick] = useState<string>('');
+  const [showEmpty, setShowEmpty] = useState(false);
   const q = useLive(async () => {
     const [w, b, p] = await Promise.all([
       must(supabase.from('wards').select('id, code, name, kind, sort_order').eq('unit_id', unitId!).eq('active', true).order('sort_order')),
@@ -49,12 +50,13 @@ export default function WardBoard() {
             <div className="spread">
               <h2 style={{ margin: 0 }}>{wardShort(w.code, w.name)}</h2>
               <div className="row small" style={{ gap: 6 }}>
-                <span className="badge navy">{occ.length} / {beds.length} occupied</span>
+                <span className="badge navy">{occ.length} admitted · {beds.length - occ.length} free</span>
                 <span className={`badge ${done === occ.length ? 'ok' : 'warn'}`}>Rounds {done} / {occ.length}</span>
               </div>
             </div>
             <div className="beds">
-              {beds.map((b) => {
+              {!occ.length && <div className="muted small" style={{ gridColumn: '1 / -1' }}>No patients admitted in this ward.</div>}
+              {(showEmpty ? beds : occ).map((b) => {
                 const p = byBed.get(b.id);
                 if (!p) return <div key={b.id} className="bed empty"><div className="bl">{b.label}</div>Vacant</div>;
                 const crit = p.last_status === 'critical';
@@ -77,6 +79,7 @@ export default function WardBoard() {
           </div>
         );
       })}
+      <button className="ghost small" style={{ alignSelf: 'flex-start' }} onClick={() => setShowEmpty(!showEmpty)}>{showEmpty ? 'Hide empty beds' : 'Show empty beds too'}</button>
       {(q.data?.pts ?? []).some((p) => !p.bed_id) && (
         <div className="card"><h2>Admitted without a bed</h2>
           {(q.data?.pts ?? []).filter((p) => !p.bed_id).map((p) => <div key={p.admission_id}><Link href={`/patient/?id=${p.patient_id}`}>{p.full_name}</Link> · IP {p.ip_number}</div>)}
