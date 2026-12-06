@@ -171,8 +171,8 @@ export function AddOrders({ admissionId, onDone, onCancel }: { admissionId: stri
           ))}
           <div className="grid g2">
             <div className="field"><label>Due by (optional)</label><input type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} /></div>
-            <div className="field"><label>Assign to (optional)</label><select value={assign} onChange={(e) => setAssign(e.target.value)}><option value="">—</option>
-              {people.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}</select></div>
+            {s.can('task.assign') && <div className="field"><label>Assign to (optional)</label><select value={assign} onChange={(e) => setAssign(e.target.value)}><option value="">—</option>
+              {people.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}</select></div>}
           </div>
           {err && <div className="msg err">{err}</div>}
           <button className="teal" disabled={busy} onClick={save} style={{ padding: 12 }}>{busy ? 'Saving…' : `Save ${cart.length} order${cart.length === 1 ? '' : 's'}`}</button>
