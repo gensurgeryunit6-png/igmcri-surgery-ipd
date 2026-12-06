@@ -156,8 +156,9 @@ do $$ begin
     raise exception 'faculty should get the second notice'; end if;
   if (select count(*) from public.care_tasks where description like 'S5 %' and escalation_level = 2) <> 2 then raise exception 'level 2 not recorded'; end if;
 end $$;
+create temp table s5n as select count(*) n from public.notifications;
 select private.escalate_overdue_tasks(true);
-do $$ begin if (select count(*) from public.notifications) <> 4 then raise exception 'level 2 should not repeat'; end if; end $$;
+do $$ begin if (select count(*) from public.notifications) <> (select n from s5n) then raise exception 'level 2 should not repeat'; end if; end $$;
 -- completing then reopening starts the count again
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
 select public.set_task_status((select id from public.care_tasks where description = 'S5 repeat ECG'), 'done');
