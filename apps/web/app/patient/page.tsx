@@ -112,7 +112,7 @@ function PatientView() {
       {shown === 'registration' && (
         <>
           {active ? <ActiveAdmission a={active} onChange={load} />
-            : s.can('ipd.write') ? <AdmitForm patient={p} onDone={load} />
+            : s.can('ipd.admit') ? <AdmitForm patient={p} onDone={load} />
             : <div className="card muted">Not currently admitted.</div>}
           {active && <Diagnoses admissionId={active.id} />}
         </>

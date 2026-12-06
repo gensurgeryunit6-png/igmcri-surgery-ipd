@@ -94,7 +94,7 @@ function BookingView() {
           <h3 style={{ margin: 0 }}>Next step</h3>
           {listId ? <Link className="btn teal" href={`/ot-list/?id=${listId}`}>Open the OT list this case is on →</Link>
             : can && <AddToList b={b} onAdded={(lid) => router.push(`/ot-list/?id=${lid}`)} />}
-          {!adm && s.can('ipd.write') && <Link className="btn ghost" href={`/patient/?id=${p.id}&tab=registration`}>Admit this patient (any date) →</Link>}
+          {!adm && s.can('ipd.admit') && <Link className="btn ghost" href={`/patient/?id=${p.id}&tab=registration`}>Admit this patient (any date) →</Link>}
           {can && <StatusButtons onSet={async (st, reason) => {
             setErr(''); const { error } = await supabase.rpc('set_booking_status', { p_booking: b.id, p_status: st, p_reason: reason ?? null });
             if (error) setErr(friendlyError(error)); else load();

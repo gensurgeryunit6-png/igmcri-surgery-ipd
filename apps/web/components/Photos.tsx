@@ -57,7 +57,7 @@ export function Photos({ patientId, admissionId }: { patientId: string; admissio
   return (
     <div className="card stack">
       <h3>Photos and documents</h3>
-      {s.can('ipd.write') && (
+      {s.can('lab.upload') && (
         <div className="stack" style={{ gap: 8 }}>
           <input type="file" accept="image/*,application/pdf" capture="environment" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
           <input value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="Caption, e.g. Wound on POD 3" />

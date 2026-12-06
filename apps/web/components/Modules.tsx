@@ -9,7 +9,7 @@ export type Tile = { href: string; label: string; icon: string; perm?: string; e
 export const CLINICAL: Tile[] = [
   { href: '/my-work/', label: 'My work today', icon: 'myWork' },
   { href: '/wards/', label: 'Inpatient dashboard', icon: 'bed' },
-  { href: '/admit/', label: 'Admit patient', icon: 'addUser', perm: 'ipd.write' },
+  { href: '/admit/', label: 'Admit patient', icon: 'addUser', perm: 'ipd.admit' },
   { href: '/opd/', label: 'OPD', icon: 'opd' },
   { href: '/patients/?new=1', label: 'New patient', icon: 'newPatient', perm: 'patient.write' },
   { href: '/census/', label: 'Inpatient census', icon: 'census' },

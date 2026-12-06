@@ -134,7 +134,7 @@ export function RouteForm({ patient, initial, ward: wardProp, hideWard, admitted
       <div>
         <label>Send this patient to (tick all that apply)</label>
         <div className="grid g2" style={{ gap: 8 }}>
-          {DESTINATIONS.map((d) => {
+          {DESTINATIONS.filter((d) => d.k === 'admit' ? s.can('ipd.admit') : s.can('ot.prepare')).map((d) => {
             const off = d.k === 'admit' && !!admittedIp;
             return (
               <button key={d.k} type="button" disabled={off} className={has(d.k) ? 'teal' : 'ghost'} onClick={() => toggle(d.k)}
@@ -162,8 +162,8 @@ export function RouteForm({ patient, initial, ward: wardProp, hideWard, admitted
             <div className="field"><label className="req">Date and time</label><input type="datetime-local" required value={f.at} onChange={set('at')} /></div>
             <div className="field"><label>Consultant</label><select value={f.consultant} onChange={set('consultant')}><option value="">—</option>
               {consultants.map((c) => <option key={c.id} value={c.id}>{c.full_name}</option>)}</select></div>
-            <div className="field"><label>Assigned PG</label><select value={f.pg} onChange={set('pg')}><option value="">—</option>
-              {pgs.map((c) => <option key={c.id} value={c.id}>{c.full_name}{c.pg_year ? ` · PG${c.pg_year}` : ''}</option>)}</select></div>
+            {s.can('round.write') && <div className="field"><label>Assigned PG</label><select value={f.pg} onChange={set('pg')}><option value="">—</option>
+              {pgs.map((c) => <option key={c.id} value={c.id}>{c.full_name}{c.pg_year ? ` · PG${c.pg_year}` : ''}</option>)}</select></div>}
           </div>
           <p className="small muted" style={{ margin: 0 }}>The next free bed in the ward is given automatically.{has('emergency') ? ' Admission type: emergency.' : ''}</p>
         </fieldset>

@@ -56,7 +56,7 @@ export function PatientPicker({ onPick, admittedOnly }: { onPick: (p: Pat & { ip
           ))}
         </div>
       )}
-      {!admittedOnly && s.can('patient.write') && <button type="button" className="ghost" onClick={() => setAdding(true)}>+ New patient (not registered yet)</button>}
+      {!admittedOnly && (s.can('patient.write') || s.can('ipd.admit')) && <button type="button" className="ghost" onClick={() => setAdding(true)}>+ New patient (not registered yet)</button>}
     </div>
   );
 }

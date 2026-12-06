@@ -38,7 +38,7 @@ export default function WardBoard() {
       </div>
       <div className="spread">
         <span className="muted small">{todayLabel()} · tap a patient to open the dashboard</span>
-        {s.can('ipd.write') && <Link className="btn teal" href="/admit/" style={{ padding: '6px 12px' }}>+ Admit</Link>}
+        {s.can('ipd.admit') && <Link className="btn teal" href="/admit/" style={{ padding: '6px 12px' }}>+ Admit</Link>}
       </div>
       {q.error && <div className="msg err">{q.error}</div>}
       {wards.map((w) => {

@@ -37,7 +37,7 @@ function Admit() {
 
   const d = params.get('d') as Dest | null;
   const initial: Dest[] = routeOnly ? (d ? [d] : []) : ['admit'];
-  if (!s.can('ipd.write') && !s.can('ot.prepare')) return <p className="muted">Your role can view patients but not admit or book them.</p>;
+  if (!s.can('ipd.admit') && !s.can('ot.prepare')) return <p className="muted">Your role can view patients but not admit or book them.</p>;
 
   return (
     <div className="stack">

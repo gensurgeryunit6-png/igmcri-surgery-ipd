@@ -154,7 +154,7 @@ end $$;
 select pg_temp.expect_error($q$delete from public.unit_members where role_code = 'admin'$q$, 'at least one administrator');
 reset role;
 
--- 7. intern: can write a round, cannot admit, discharge or verify
+-- 7. intern: cannot discharge, verify, assign tasks or record investigations (admitting/uploading: 15f)
 insert into auth.users values ('00000000-0000-0000-0000-0000000000f6', 'intern@test');
 insert into public.staff (user_id, full_name) values ('00000000-0000-0000-0000-0000000000f6', 'Intern');
 insert into public.unit_members (unit_id, user_id, role_code) select unit6, '00000000-0000-0000-0000-0000000000f6', 'intern' from ctx;
@@ -164,9 +164,8 @@ select public.admit_patient((select id from public.patients where uhid = 'TEST-0
 reset role;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000f6');
 select pg_temp.expect_error($q$select public.add_ward_round(jsonb_build_object('admission_id', (select id from public.admissions where ip_number = 'IP-103'), 'clinical_status', 'stable'))$q$, 'row-level security');
-select pg_temp.expect_error($q$insert into public.patients (institution_id, uhid, full_name, age_years, sex) select inst, 'I9', 'Intern Entry', 30, 'M' from ctx$q$, 'row-level security');
 do $$ begin if (select count(*) from public.v_inpatients) < 1 then raise exception 'intern cannot view inpatients'; end if; end $$;
-select pg_temp.expect_error($q$select public.admit_patient((select id from public.patients where uhid = 'TEST-0002'), unit6, 'IP-104', bed_m2) from ctx$q$, 'ipd.write');
+select pg_temp.expect_error($q$insert into public.care_tasks (admission_id, unit_id, description) select id, unit_id, 'Intern-made task' from public.admissions where ip_number = 'IP-103'$q$, 'row-level security');
 select pg_temp.expect_error($q$select public.discharge_patient((select id from public.admissions where ip_number = 'IP-103'))$q$, 'ipd.discharge');
 select pg_temp.expect_error($q$insert into public.investigations (admission_id, name) select id, 'CBC' from public.admissions where ip_number = 'IP-103'$q$, 'row-level security');
 reset role;
@@ -548,8 +547,8 @@ do $$ begin
   if not exists (select 1 from public.booking_history((select id from public.surgery_waitlist where endo_type = 'ugi')) h where h.changes ? 'planned_date' and h.actor = 'Dr Test PG') then raise exception 'history lacks change detail'; end if;
 end $$;
 
--- allocation: PG cannot allocate, faculty can; changes are logged
-select pg_temp.expect_error($q$select public.set_allocation((select id from public.admissions where ip_number = 'IP-2020'), null, null)$q$, 'work.allocate');
+-- allocation: PG and faculty can allocate; changes are logged
+select public.set_allocation((select id from public.admissions where ip_number = 'IP-2020'), null, null);
 reset role;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000b2');
 select public.set_allocation((select id from public.admissions where ip_number = 'IP-2020'),
@@ -604,10 +603,11 @@ update public.lab_reports set draft = '[]' where raw_text like 'Haemoglobin%';  
 select pg_temp.expect_error($q$update public.lab_values set value_num = 12$q$, 'permission denied');
 reset role;
 do $$ begin if (select count(*) from public.lab_reports where raw_text like 'Haemoglobin%' and draft::text like '%9.8%') <> 1 then raise exception 'draft changed after verification'; end if; end $$;
--- interns can see reports but not check them
+-- interns can upload a report for checking, but cannot check it or mark it verified themselves
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000f6');
-insert into public.lab_reports (patient_id, unit_id, report_date, method) select patient_id, unit_id, current_date, 'manual' from public.admissions where ip_number = 'IP-2020' and false;
-select pg_temp.expect_error($q$insert into public.lab_reports (patient_id, unit_id, report_date, method) select patient_id, unit_id, current_date, 'manual' from public.admissions where ip_number = 'IP-2020'$q$, 'row-level security');
+insert into public.lab_reports (patient_id, unit_id, report_date, method, raw_text) select patient_id, unit_id, current_date, 'manual', 'intern upload' from public.admissions where ip_number = 'IP-2020';
+select pg_temp.expect_error($q$select public.verify_lab_report((select id from public.lab_reports where raw_text = 'intern upload'), '[]'::jsonb, current_date, null)$q$, 'round.write');
+select pg_temp.expect_error($q$insert into public.lab_reports (patient_id, unit_id, report_date, method, status) select patient_id, unit_id, current_date, 'manual', 'verified' from public.admissions where ip_number = 'IP-2020'$q$, 'row-level security');
 do $$ begin if (select count(*) from public.v_lab_values) <> 3 then raise exception 'intern cannot read values'; end if; end $$;
 reset role;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000d4');
@@ -672,6 +672,29 @@ select pg_temp.expect_error($q$select public.review_ai_draft((select id from pub
 reset role;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000d4');
 do $$ begin if exists (select 1 from public.ai_drafts) then raise exception 'outsider sees drafts'; end if; end $$;
+reset role;
+
+-- 15f. interns admit (with a new patient) and upload photos; they cannot book OT or assign tasks (0023)
+insert into public.patients (institution_id, uhid, full_name, age_years, sex) select inst, 'TEST-INT1', 'Intern Admit', 33, 'M' from ctx;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000f6');
+insert into public.patients (institution_id, uhid, full_name, age_years, sex) select inst, 'TEST-INT2', 'Intern Registered', 41, 'F' from ctx;
+select public.route_patient((select id from public.patients where uhid = 'TEST-INT1'), unit6,
+  jsonb_build_object('admit', jsonb_build_object('ip_number', 'IP-INT1', 'ward_id', (select id from public.wards where unit_id = unit6 and code = 'MSW'), 'diagnosis', 'Abscess'))) from ctx;
+select pg_temp.expect_error($q$select public.route_patient((select id from public.patients where uhid = 'TEST-INT2'), unit6, jsonb_build_object('bookings', jsonb_build_array(jsonb_build_object('list_type', 'major', 'planned_procedure', 'Hernia repair')))) from ctx$q$, 'ot.prepare');
+update public.patients set full_name = 'Changed' where uhid = 'TEST-INT1';
+do $$ begin if exists (select 1 from public.patients where full_name = 'Changed') then raise exception 'intern edited patient details'; end if; end $$;
+insert into public.documents (patient_id, unit_id, kind, storage_path)
+select patient_id, unit_id, 'photo', unit_id || '/x/intern.jpg' from public.admissions where ip_number = 'IP-INT1';
+select pg_temp.expect_error($q$insert into public.care_tasks (admission_id, unit_id, description) select id, unit_id, 'x' from public.admissions where ip_number = 'IP-INT1'$q$, 'row-level security');
+select pg_temp.expect_error($q$select public.set_allocation((select id from public.admissions where ip_number = 'IP-INT1'), null, null)$q$, 'work.allocate');
+do $$ begin
+  if (select count(*) from public.v_inpatients where ip_number = 'IP-INT1' and bed is not null) <> 1 then raise exception 'intern admission has no bed'; end if;
+  if not exists (select 1 from public.diagnoses d join public.admissions a on a.id = d.admission_id where a.ip_number = 'IP-INT1') then raise exception 'diagnosis not saved'; end if;
+end $$;
+reset role;
+-- the narrow helpers cannot be used by someone without admit rights
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c3');
+select pg_temp.expect_error($q$select private.pick_free_bed((select id from public.wards where code = 'MSW' limit 1), (select unit_id from public.wards where code = 'MSW' limit 1))$q$, 'permission denied');
 reset role;
 
 -- 16. audit trail was written

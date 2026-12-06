@@ -41,7 +41,7 @@ export function LabsTab({ patientId, admissionId, sex }: { patientId: string; ad
   const pending = (q.data?.reps ?? []).filter((r) => r.status === 'pending');
   return (
     <div className="stack">
-      {s.can('ipd.write') && <button className="teal" style={{ padding: 14 }} onClick={() => setMode('upload')}>+ Upload investigation report</button>}
+      {s.can('lab.upload') && <button className="teal" style={{ padding: 14 }} onClick={() => setMode('upload')}>+ Upload investigation report</button>}
       {pending.length > 0 && (
         <div className="card stack" style={{ gap: 6, borderColor: 'var(--warn)' }}>
           <h3 style={{ margin: 0 }}>Waiting to be checked · {pending.length}</h3>
