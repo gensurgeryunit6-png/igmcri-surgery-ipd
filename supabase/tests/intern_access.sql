@@ -36,12 +36,9 @@ do $$ begin
 end $$;
 -- upload: a document record and an unassigned investigation
 insert into public.investigations (admission_id, name) select id, 'Synthetic IA USG' from public.admissions where ip_number = 'IP-IA-1';
--- remove (archive) a patient who is not admitted
 insert into public.patients (institution_id, uhid, full_name, age_years, sex) select inst, 'IA-0002', 'Synthetic Duplicate', 40, 'M' from ia;
-select public.archive_patient((select id from public.patients where uhid = 'IA-0002'), 'Duplicate entry');
-do $$ begin
-  if (select status from public.patients where uhid = 'IA-0002') <> 'archived' then raise exception 'intern could not archive'; end if;
-end $$;
+-- only the Unit Chief may remove records (0026)
+select pg_temp.expect_error($q$select public.archive_patient((select id from public.patients where uhid = 'IA-0002'), 'Duplicate entry')$q$, 'patient.archive');
 
 -- cannot assign work to anyone
 select pg_temp.expect_error($q$insert into public.investigations (admission_id, name, assigned_person_id)
@@ -57,10 +54,16 @@ reset role;
 
 -- a PG can still assign
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+select pg_temp.expect_error($q$select public.archive_patient((select id from public.patients where uhid = 'IA-0002'), 'Duplicate entry')$q$, 'patient.archive');
 update public.investigations set assigned_person_id = (select intern_person from ia) where name = 'Synthetic IA USG';
 do $$ begin
   if (select assigned_person_id from public.investigations where name = 'Synthetic IA USG') is null then raise exception 'PG could not assign'; end if;
 end $$;
 reset role;
+
+do $$ begin
+  if (select string_agg(role_code, ',') from public.role_permissions where permission_code = 'patient.archive') <> 'unit_chief'
+  then raise exception 'patient.archive should be Unit Chief only'; end if;
+end $$;
 
 select 'INTERN ACCESS TESTS PASSED';

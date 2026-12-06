@@ -19,7 +19,7 @@ const ACCESS: [string, boolean, boolean, boolean, boolean][] = [
   ['Discharge (Senior Residents yes, PGs no)', false, false, true, true],
   ['Review and verify rounds, approve OT lists', false, false, true, true],
   ['Approve leave, view all duty reports', false, false, true, true],
-  ['Remove (archive) patient records', true, false, true, true],
+  ['Delete patient records (Unit Chief only)', false, false, false, true],
   ['Manage users, wards, protocols, settings', false, false, true, true],
 ];
 

@@ -76,12 +76,13 @@ function PatientView() {
           <div className="row" style={{ gap: 6 }}>
             {s.can('patient.write') && !editing && <button className="ghost" onClick={() => setEditing(true)}>Edit details</button>}
             {s.can('patient.write') && <Link className="btn ghost" href={`/opd-visit/?p=${p.id}`}>OPD visit</Link>}
-            {s.can('patient.archive') && !active && <button className="danger" onClick={async () => {
-              const reason = prompt('Reason for removing this patient record (e.g. duplicate registration). The record is archived, not erased, and kept in the audit log.');
+            {s.can('patient.archive') && <button className="danger" onClick={async () => {
+              if (active) { alert('This patient is admitted. Discharge them first, then delete.'); return; }
+              const reason = prompt('Reason for deleting this patient (e.g. duplicate registration). The record is removed from all lists and kept in the audit log.');
               if (!reason) return;
               const { error } = await supabase.rpc('archive_patient', { p_patient: p.id, p_reason: reason });
-              if (error) alert(friendlyError(error)); else { alert('Patient record removed from lists.'); history.back(); }
-            }}>Remove record</button>}
+              if (error) alert(friendlyError(error)); else { alert('Patient deleted.'); history.back(); }
+            }}>Delete patient</button>}
           </div>
         </div>
         {p.allergy_status !== 'no' && p.allergies && <div className="msg err" style={{ marginTop: 10 }}><b>Allergies:</b> {p.allergies}</div>}

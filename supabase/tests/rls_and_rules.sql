@@ -211,6 +211,13 @@ reset role;
 -- 10. spec roles: faculty has complete access; archive; notifications
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000b2');
 do $$ begin if not private.has_perm((select unit6 from ctx), 'users.manage') then raise exception 'faculty lacks users.manage'; end if; end $$;
+-- only the Unit Chief may remove records (0026)
+select pg_temp.expect_error($q$select public.archive_patient((select id from public.patients where uhid = 'TEST-0002'), 'Duplicate registration')$q$, 'patient.archive');
+reset role;
+insert into auth.users values ('00000000-0000-0000-0000-0000000000c8', 'chief@test');
+insert into public.staff (user_id, full_name) values ('00000000-0000-0000-0000-0000000000c8', 'Test Unit Chief');
+insert into public.unit_members (unit_id, user_id, role_code) select unit6, '00000000-0000-0000-0000-0000000000c8', 'unit_chief' from ctx;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c8');
 select pg_temp.expect_error($q$select public.archive_patient((select id from public.patients where uhid = 'TEST-0003'), 'dup')$q$, 'is admitted');
 select pg_temp.expect_error($q$select public.archive_patient((select id from public.patients where uhid = 'TEST-0002'), 'x')$q$, 'reason');
 select public.archive_patient((select id from public.patients where uhid = 'TEST-0002'), 'Duplicate registration');
