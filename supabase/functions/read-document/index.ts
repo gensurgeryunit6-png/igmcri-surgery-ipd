@@ -99,8 +99,9 @@ async function read(readingId: string) {
   } catch (e) {
     let msg = e instanceof Error ? e.message : String(e);
     if (e instanceof Anthropic.AuthenticationError) msg = 'The AI service key was not accepted. Check the key in Supabase.';
-    else if (e instanceof Anthropic.RateLimitError) msg = 'The AI service is busy or the account is out of credit. Try again shortly.';
-    else if (e instanceof Anthropic.APIError) msg = `The AI service returned an error (${e.status ?? 'no status'}).`;
+    else if (e instanceof Anthropic.RateLimitError) msg = 'The AI service is busy. Try again shortly.';
+    else if (e instanceof Anthropic.APIError && /credit balance/i.test(e.message)) msg = 'The AI service account has no credit left. Add credit, then try again.';
+    else if (e instanceof Anthropic.APIError) msg = `The AI service returned an error (${e.status ?? 'no status'}): ${e.message.slice(0, 200)}`;
     console.error('read-document', readingId, e);
     await finish(readingId, { status: 'failed', error: msg.slice(0, 300) });
   }
