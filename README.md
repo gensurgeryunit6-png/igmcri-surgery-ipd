@@ -17,7 +17,7 @@ Architecture and plan: see the *Surgery Unit OS: Phase 1 audit and architecture*
 | Ward-round **database** (append-only entries, amendments, verification, carry-forward tasks, POD) | Done, tested |
 | Ward-round entry **screens** and daily reports | Phase 4 |
 | Preoperative, Major/Minor OT, Endoscopy, OPD, analytics, MCP | Phases 5–9 |
-| AI reading of uploaded photos and PDFs (Read this photo): text kept with the document; file sent to Anthropic's API; needs the `ANTHROPIC_API_KEY` edge function secret | Done, tested |
+| AI reading of uploaded photos and PDFs (Read this photo) | Removed from the app on Dec 6 at the Unit Chief's request; database table kept, edge function retired |
 | OT Stage 2: expected duration, blood units, equipment, implants, investigations pending; planned session hours; actual start/end on every case; scheduling-rule ordering; work-up gaps and equipment on the printed list; monthly utilisation and postponement reasons | Done, tested |
 
 ## Layout
