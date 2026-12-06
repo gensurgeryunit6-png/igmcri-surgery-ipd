@@ -9,6 +9,7 @@ import { vitalsLine } from '@/lib/rounds';
 import { useOrders, OrderList, AddOrders, PreopOrders } from './Orders';
 import { Assessments } from './Assessment';
 import { Consults } from './Consults';
+import { Diagnoses } from './Diagnoses';
 
 type Note = { id: string; chief_complaints: string | null; treatment_history: string | null; vitals: Record<string, string>; local_exam: string | null;
   peripheral_pulses: string | null; created_at: string; author: { full_name: string } | null };
@@ -28,7 +29,7 @@ export function ClinicalDashboard({ patientId, comorbidities, admissionId, plann
   patientId: string; comorbidities: string[]; admissionId: string; plannedProcedure: string | null; onPhotos: () => void; onLabs: () => void;
 }) {
   const s = useSession();
-  const [panel, setPanel] = useState<'' | 'orders' | 'preop' | 'exam' | 'edit'>('');
+  const [panel, setPanel] = useState<'' | 'orders' | 'preop' | 'exam' | 'edit' | 'diagnosis'>('');
   const [showHistory, setShowHistory] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
   const orders = useOrders(admissionId);
@@ -56,6 +57,7 @@ export function ClinicalDashboard({ patientId, comorbidities, admissionId, plann
   if (panel === 'orders') return <AddOrders admissionId={admissionId} onCancel={() => setPanel('')} onDone={() => { setPanel(''); orders.reload(); }} />;
   if (panel === 'preop') return <PreopOrders admissionId={admissionId} patientId={patientId} plannedProcedure={plannedProcedure} orders={orders.data ?? []} onCancel={() => setPanel('')} onDone={() => { setPanel(''); orders.reload(); }} />;
   if (panel === 'exam') return <><button className="ghost" onClick={() => setPanel('')}>← Back to dashboard</button><Assessments admissionId={admissionId} diagnosis={d?.info?.diagnosis} active /></>;
+  if (panel === 'diagnosis') return <><button className="ghost" onClick={() => { setPanel(''); live.reload(); }}>← Back to dashboard</button><Diagnoses admissionId={admissionId} onChanged={live.reload} /></>;
   if (panel === 'edit') return <EditNote admissionId={admissionId} cur={cur} onDone={() => { setPanel(''); live.reload(); }} />;
 
   return (
@@ -79,6 +81,7 @@ export function ClinicalDashboard({ patientId, comorbidities, admissionId, plann
       <div className="grid g2" style={{ gap: 8 }}>
         {s.can('ipd.write') && <button className="teal" style={{ padding: 14 }} onClick={() => setPanel('orders')}>+ Add orders</button>}
         {s.can('ipd.write') && <button style={{ padding: 14 }} onClick={() => setPanel('preop')}>Pre-op orders</button>}
+        {s.can('ipd.write') && <button style={{ padding: 14 }} onClick={() => setPanel('diagnosis')}>+ Add diagnosis</button>}
         <button className="ghost" style={{ padding: 14 }} onClick={() => setPanel('exam')}>History & exam</button>
         {s.can('round.write') && <Link className="btn ghost" style={{ padding: 14 }} href={`/round/?a=${admissionId}`}>Write round</Link>}
         <button className="ghost" style={{ padding: 14 }} onClick={onLabs}>📷 Lab report → values</button>
