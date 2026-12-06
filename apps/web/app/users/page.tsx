@@ -11,14 +11,15 @@ const ROLES = ['unit_chief', 'faculty', 'senior_resident', 'postgraduate', 'inte
 // [action, intern, PG/SR, consultant, unit chief] — mirrors role_permissions in the database.
 const ACCESS: [string, boolean, boolean, boolean, boolean][] = [
   ['View patients, inpatients, ward rounds, schedules', true, true, true, true],
-  ['Register patients, admit, update records', false, true, true, true],
+  ['Register patients, admit, update records, upload reports', true, true, true, true],
   ['Write ward-round notes, amend with reason', false, true, true, true],
+  ['Assign tasks, investigations and orders to people', false, true, true, true],
   ['Add patients to OT and endoscopy lists', false, true, true, true],
   ['Submit duty reports, apply for leave', false, true, false, false],
   ['Discharge (Senior Residents yes, PGs no)', false, false, true, true],
   ['Review and verify rounds, approve OT lists', false, false, true, true],
   ['Approve leave, view all duty reports', false, false, true, true],
-  ['Remove (archive) patient records', false, false, true, true],
+  ['Remove (archive) patient records', true, false, true, true],
   ['Manage users, wards, protocols, settings', false, false, true, true],
 ];
 

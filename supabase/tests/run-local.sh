@@ -7,3 +7,4 @@ $PSQL -d unitos_test -f "$(dirname "$0")/00_local_shim.sql"
 for f in "$(dirname "$0")"/../migrations/*.sql; do echo "apply $(basename "$f")"; $PSQL -d unitos_test -f "$f"; done
 $PSQL -d unitos_test -f "$(dirname "$0")/rls_and_rules.sql"
 $PSQL -d unitos_test -f "$(dirname "$0")/ward_stage5.sql"
+$PSQL -d unitos_test -f "$(dirname "$0")/intern_access.sql"

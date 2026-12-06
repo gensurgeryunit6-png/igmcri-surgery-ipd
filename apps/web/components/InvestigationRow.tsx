@@ -38,7 +38,7 @@ export function InvestigationRow({ r, people, onChange, extra }: { r: Inv; peopl
       <div className="row" style={{ gap: 6, marginTop: 4 }}>
         {r.status === 'pending' && !r.collected_at && s.can('task.update') &&
           <button className="ghost" style={{ padding: '4px 10px' }} onClick={async () => done((await supabase.rpc('mark_investigation_collected', { p_id: r.id })).error)}>Mark collected</button>}
-        {r.status === 'pending' && write && (
+        {r.status === 'pending' && write && s.can('task.assign') && (
           <select value={r.assigned_person_id ?? ''} style={{ width: 'auto', padding: '4px 8px' }}
             onChange={async (e) => done((await supabase.from('investigations').update({ assigned_person_id: e.target.value || null }).eq('id', r.id)).error)}>
             <option value="">Assign…</option>

@@ -154,7 +154,7 @@ end $$;
 select pg_temp.expect_error($q$delete from public.unit_members where role_code = 'admin'$q$, 'at least one administrator');
 reset role;
 
--- 7. intern: can write a round, cannot admit, discharge or verify
+-- 7. intern: can add, admit and record (0025), cannot write rounds, discharge or verify
 insert into auth.users values ('00000000-0000-0000-0000-0000000000f6', 'intern@test');
 insert into public.staff (user_id, full_name) values ('00000000-0000-0000-0000-0000000000f6', 'Intern');
 insert into public.unit_members (unit_id, user_id, role_code) select unit6, '00000000-0000-0000-0000-0000000000f6', 'intern' from ctx;
@@ -164,11 +164,10 @@ select public.admit_patient((select id from public.patients where uhid = 'TEST-0
 reset role;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000f6');
 select pg_temp.expect_error($q$select public.add_ward_round(jsonb_build_object('admission_id', (select id from public.admissions where ip_number = 'IP-103'), 'clinical_status', 'stable'))$q$, 'row-level security');
-select pg_temp.expect_error($q$insert into public.patients (institution_id, uhid, full_name, age_years, sex) select inst, 'I9', 'Intern Entry', 30, 'M' from ctx$q$, 'row-level security');
+insert into public.patients (institution_id, uhid, full_name, age_years, sex) select inst, 'I9', 'Intern Entry', 30, 'M' from ctx;
 do $$ begin if (select count(*) from public.v_inpatients) < 1 then raise exception 'intern cannot view inpatients'; end if; end $$;
-select pg_temp.expect_error($q$select public.admit_patient((select id from public.patients where uhid = 'TEST-0002'), unit6, 'IP-104', bed_m2) from ctx$q$, 'ipd.write');
 select pg_temp.expect_error($q$select public.discharge_patient((select id from public.admissions where ip_number = 'IP-103'))$q$, 'ipd.discharge');
-select pg_temp.expect_error($q$insert into public.investigations (admission_id, name) select id, 'CBC' from public.admissions where ip_number = 'IP-103'$q$, 'row-level security');
+insert into public.investigations (admission_id, name) select id, 'Serum electrolytes' from public.admissions where ip_number = 'IP-103';
 reset role;
 
 -- 8. report log: PG may log own report, nurse sees only own rows, cannot log as someone else
@@ -480,7 +479,10 @@ end $$;
 select pg_temp.expect_error($q$update public.orders set status = 'completed'$q$, 'permission denied');
 reset role;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000f6');
-select pg_temp.expect_error($q$select public.place_order((select id from public.admissions where ip_number = 'IP-2020'), '{"category": "diet", "item": "Soft diet"}')$q$, 'ipd.write');
+-- interns may place orders (0025) but not assign them to anyone
+select pg_temp.expect_error($q$select public.place_order((select id from public.admissions where ip_number = 'IP-2020'),
+  jsonb_build_object('category', 'diet', 'item', 'Soft diet', 'assigned_person_id', (select id from public.unit_personnel where full_name = 'Intern One')))$q$, 'assign work');
+select public.place_order((select id from public.admissions where ip_number = 'IP-2020'), '{"category": "diet", "item": "Soft diet"}');
 select public.complete_order((select id from public.orders where subtype = 'consent'), '{"outcome": "taken"}');
 select public.complete_order((select id from public.orders where item = 'Nil per oral (NPO)'), '{}');
 reset role;
@@ -604,10 +606,10 @@ update public.lab_reports set draft = '[]' where raw_text like 'Haemoglobin%';  
 select pg_temp.expect_error($q$update public.lab_values set value_num = 12$q$, 'permission denied');
 reset role;
 do $$ begin if (select count(*) from public.lab_reports where raw_text like 'Haemoglobin%' and draft::text like '%9.8%') <> 1 then raise exception 'draft changed after verification'; end if; end $$;
--- interns can see reports but not check them
+-- interns can upload reports (0025) and see them, but not check (verify) them
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000f6');
-insert into public.lab_reports (patient_id, unit_id, report_date, method) select patient_id, unit_id, current_date, 'manual' from public.admissions where ip_number = 'IP-2020' and false;
-select pg_temp.expect_error($q$insert into public.lab_reports (patient_id, unit_id, report_date, method) select patient_id, unit_id, current_date, 'manual' from public.admissions where ip_number = 'IP-2020'$q$, 'row-level security');
+insert into public.lab_reports (patient_id, unit_id, report_date, method, raw_text) select patient_id, unit_id, current_date, 'manual', 'Intern upload' from public.admissions where ip_number = 'IP-2020';
+select pg_temp.expect_error($q$select public.verify_lab_report((select id from public.lab_reports where raw_text = 'Intern upload'), '[{"name":"Hb","value":"11"}]')$q$, 'round.write');
 do $$ begin if (select count(*) from public.v_lab_values) <> 3 then raise exception 'intern cannot read values'; end if; end $$;
 reset role;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000d4');
