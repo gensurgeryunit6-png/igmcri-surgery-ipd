@@ -15,6 +15,7 @@ import { serviceLabel, BOOKING_STATUS, CASE_STATUS, DECISION, VISIT_TYPE } from 
 import { Photos } from '@/components/Photos';
 import { Dressings } from '@/components/Dressings';
 import { ClinicalDashboard } from '@/components/ClinicalDashboard';
+import { Diagnoses } from '@/components/Diagnoses';
 import { useOrders, OrderList, AddOrders, PreopOrders } from '@/components/Orders';
 import { Assessments } from '@/components/Assessment';
 import { AiDrafts } from '@/components/AiDrafts';
@@ -409,33 +410,6 @@ function usePanel<T>(table: string, admissionId: string, select = '*', order = '
   }, [table, admissionId, select, order]);
   useEffect(() => { load(); }, [load]);
   return { rows, load };
-}
-
-function Diagnoses({ admissionId }: { admissionId: string }) {
-  const s = useSession();
-  const { rows, load } = usePanel<{ id: string; kind: string; description: string; created_at: string }>('diagnoses', admissionId);
-  const [text, setText] = useState(''); const [kind, setKind] = useState('final'); const [err, setErr] = useState('');
-  const add = async (e: FormEvent) => {
-    e.preventDefault();
-    const { error } = await supabase.from('diagnoses').insert({ admission_id: admissionId, kind, description: text.trim() });
-    if (error) setErr(friendlyError(error)); else { setText(''); setErr(''); load(); }
-  };
-  return (
-    <div className="card stack">
-      <h3>Diagnosis</h3>
-      {rows.length === 0 ? <p className="muted small">None recorded.</p> : rows.map((d) => (
-        <div key={d.id} className="small"><span className={`badge ${d.kind === 'final' ? 'navy' : ''}`}>{d.kind}</span> {d.description} <span className="muted">· {fmtDate(d.created_at)}</span></div>
-      ))}
-      {s.can('ipd.write') && (
-        <form className="row" onSubmit={add} style={{ flexWrap: 'nowrap' }}>
-          <select value={kind} onChange={(e) => setKind(e.target.value)} style={{ width: 130 }}><option value="final">Final</option><option value="provisional">Provisional</option><option value="secondary">Secondary</option></select>
-          <input required value={text} onChange={(e) => setText(e.target.value)} placeholder="Add diagnosis" />
-          <button className="ghost">Add</button>
-        </form>
-      )}
-      {err && <div className="msg err">{err}</div>}
-    </div>
-  );
 }
 
 function Surgeries({ admissionId, patient }: { admissionId: string | null; patient: Patient }) {
