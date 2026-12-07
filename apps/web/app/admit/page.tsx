@@ -36,7 +36,8 @@ function Admit() {
   }, [p, wards, ward, routeOnly]);
 
   const d = params.get('d') as Dest | null;
-  const initial: Dest[] = routeOnly ? (d ? [d] : []) : ['admit'];
+  // Someone who can only admit (an intern) starts with Admit ticked, since it is the only choice they have.
+  const initial: Dest[] = routeOnly ? (d ? [d] : (s.can('ipd.write') && !s.can('ot.prepare') ? ['admit'] : [])) : ['admit'];
   if (!s.can('ipd.write') && !s.can('ot.prepare')) return <p className="muted">Your role can view patients but not admit or book them.</p>;
 
   return (
@@ -51,6 +52,7 @@ function Admit() {
         <h3 style={{ margin: 0 }}>{routeOnly ? 'Patient' : '2 · Patient'}</h3>
         {p ? <PatientStrip p={{ ...p, ip_number: admittedIp }} onChange={() => setP(null)} /> : <PatientPicker onPick={setP} />}
         {p && admittedIp && !routeOnly && <div className="msg info small">Already admitted (IP {admittedIp}). You can still book OT or endoscopy below.</div>}
+        {p && !admittedIp && routeOnly && s.can('ipd.write') && <div className="msg info small">Not admitted yet. Adding a patient doesn’t put them on the ward: tick <b>Admit</b>, choose the ward, enter the IP number and press Save.</div>}
       </div>
       {p && (
         <>

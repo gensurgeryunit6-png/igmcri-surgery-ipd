@@ -10,7 +10,7 @@ import { DESTINATIONS, ENDO_TYPES, wardShort, type Dest } from '@/lib/clinical';
 import { useWardsFree, WardButtons } from './WardButtons';
 import type { Pat } from './PatientPicker';
 
-type Result = { admission_id: string | null; bed_label: string | null; booking_ids: string[] };
+type Result = { admission_id: string | null; bed_label: string | null; booking_ids: string[]; bookings_skipped?: number };
 
 /** Send one patient to several places at once: Admit, Major OT, Minor OT, Emergency OT, Endoscopy.
  *  Shared details (diagnosis, procedure) are typed once; everything is saved together or not at all. */
@@ -23,7 +23,11 @@ export function RouteForm({ patient, initial, ward: wardProp, hideWard, admitted
   const consultants = people.filter((x) => ['unit_chief', 'consultant', 'assistant_professor'].includes(x.category));
   const pgs = people.filter((x) => ['pg', 'senior_resident'].includes(x.category));
   const wards = useWardsFree(s.unit?.id);
-  const [dest, setDest] = useState<Set<Dest>>(new Set(initial.filter((d) => !(d === 'admit' && admittedIp))));
+  // Interns can admit but not book OT or endoscopy; a PG adds those bookings.
+  const canBook = s.can('ot.prepare');
+  const canAdmit = s.can('ipd.write');
+  const [dest, setDest] = useState<Set<Dest>>(new Set(initial.filter((d) =>
+    d === 'admit' ? canAdmit && !admittedIp : canBook)));
   const [f, setF] = useState({
     diagnosis: '', procedure: '', laterality: '', phone: '',
     ward: wardProp ?? '', ip: '', at: nowLocalInput(), consultant: '', pg: '',
@@ -111,19 +115,24 @@ export function RouteForm({ patient, initial, ward: wardProp, hideWard, admitted
     return (
       <div className="card stack">
         <div className="msg ok"><b>Saved.</b> {patient.full_name} is now on:</div>
+        {!!done.bookings_skipped && <div className="msg info">The OT or endoscopy booking was not saved, because your role can’t book. Ask a PG to add it.</div>}
         <ul style={{ margin: 0, paddingLeft: 20 }}>
           {has('admit') && <li>Inpatient census · {wardName ? wardShort(wardName.code, wardName.name) : 'ward'}{done.bed_label ? ` · bed ${done.bed_label}` : ''}</li>}
-          {has('major') && <li>Major OT waiting list</li>}
-          {has('emergency') && <li>Major OT waiting list · <b>emergency</b></li>}
-          {has('minor') && <li>Minor OT register</li>}
-          {has('endoscopy') && <li>Endoscopy planner · waiting to be scheduled{f.endo_date ? '' : ''}</li>}
+          {!done.bookings_skipped && <>
+            {has('major') && <li>Major OT waiting list</li>}
+            {has('emergency') && <li>Major OT waiting list · <b>emergency</b></li>}
+            {has('minor') && <li>Minor OT register</li>}
+            {has('endoscopy') && <li>Endoscopy planner · waiting to be scheduled</li>}
+          </>}
         </ul>
         <div className="row" style={{ gap: 6 }}>
           <Link className="btn teal" href={`/patient/?id=${patient.id}`}>Open patient dashboard</Link>
           {has('admit') && <Link className="btn ghost" href="/wards/">Ward board</Link>}
-          {(has('major') || has('emergency')) && <Link className="btn ghost" href="/waiting/?s=major">Major OT list</Link>}
-          {has('minor') && <Link className="btn ghost" href="/minor/">Minor OT register</Link>}
-          {has('endoscopy') && <Link className="btn ghost" href="/endoscopy/">Endoscopy planner</Link>}
+          {!done.bookings_skipped && <>
+            {(has('major') || has('emergency')) && <Link className="btn ghost" href="/waiting/?s=major">Major OT list</Link>}
+            {has('minor') && <Link className="btn ghost" href="/minor/">Minor OT register</Link>}
+            {has('endoscopy') && <Link className="btn ghost" href="/endoscopy/">Endoscopy planner</Link>}
+          </>}
         </div>
       </div>
     );
@@ -135,12 +144,13 @@ export function RouteForm({ patient, initial, ward: wardProp, hideWard, admitted
         <label>Send this patient to (tick all that apply)</label>
         <div className="grid g2" style={{ gap: 8 }}>
           {DESTINATIONS.map((d) => {
-            const off = d.k === 'admit' && !!admittedIp;
+            const noRole = d.k === 'admit' ? !canAdmit : !canBook;
+            const off = (d.k === 'admit' && !!admittedIp) || noRole;
             return (
               <button key={d.k} type="button" disabled={off} className={has(d.k) ? 'teal' : 'ghost'} onClick={() => toggle(d.k)}
                 style={{ textAlign: 'left', padding: '10px 12px', display: 'flex', gap: 10, alignItems: 'center' }}>
                 <span style={{ width: 22, height: 22, borderRadius: 5, border: '2px solid currentColor', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none' }}>{has(d.k) ? '✓' : ''}</span>
-                <span><span style={{ display: 'block' }}>{d.label}</span><span style={{ fontSize: 11.5, fontWeight: 500, opacity: .8 }}>{off ? `Already admitted · IP ${admittedIp}` : d.hint}</span></span>
+                <span><span style={{ display: 'block' }}>{d.label}</span><span style={{ fontSize: 11.5, fontWeight: 500, opacity: .8 }}>{d.k === 'admit' && admittedIp ? `Already admitted · IP ${admittedIp}` : noRole ? (d.k === 'admit' ? 'Your role can’t admit' : 'A PG adds this booking') : d.hint}</span></span>
               </button>
             );
           })}
