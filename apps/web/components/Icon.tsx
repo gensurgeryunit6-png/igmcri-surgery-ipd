@@ -7,6 +7,7 @@ import {
   ListTodo, CalendarClock, CalendarDays, Hospital, ScanLine, Sparkles, FlaskConical, ShieldCheck, Bell, BookOpen, CircleHelp,
   Settings, DatabaseBackup, UsersRound, HeartPulse, DoorOpen, CalendarCheck, Network, ListOrdered, Waves, type LucideIcon,
 } from 'lucide-react';
+import { basePath } from '@/lib/supabase';
 
 type Tone = 'blue' | 'teal' | 'rose' | 'amber' | 'violet' | 'green' | 'slate';
 const I: Record<string, [LucideIcon, Tone]> = {
@@ -44,15 +45,8 @@ export function IconChip({ name, size = 24, box = 48 }: { name: string; size?: n
   return <span className="tile-icon" data-tone={toneOf(name)} style={{ width: box, height: box, flexShrink: 0 }}><Icon name={name} size={size} /></span>;
 }
 
-/** The unit's logo mark (navy tile, teal ring, scalpel). */
+/** The unit's S6 logo (navy tile, S6 monogram with scalpel). */
 export function Logo({ size = 36 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 512 512" aria-hidden="true" style={{ flexShrink: 0, borderRadius: size * 0.22 }}>
-      <rect width="512" height="512" rx="112" fill="#0d2546" stroke="#2a4f80" strokeWidth="16" />
-      <circle cx="256" cy="256" r="168" fill="none" stroke="#14a3a1" strokeWidth="40" />
-      {size >= 48 && <path d="M140 300c36 24 76 20 104-8M270 280c28-28 70-34 106-12" fill="none" stroke="#9fd9d6" strokeWidth="14" strokeDasharray="20 16" strokeLinecap="round" />}
-      <path d="M166 346L322 190" stroke="#fff" strokeWidth="42" strokeLinecap="round" />
-      <path d="M306 206l70-70c22 9 26 38 6 56l-56 34z" fill="#fff" />
-    </svg>
-  );
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={`${basePath}/logo.png`} width={size} height={size} alt="" aria-hidden="true" style={{ flexShrink: 0, borderRadius: size * 0.22, display: 'block' }} />;
 }
