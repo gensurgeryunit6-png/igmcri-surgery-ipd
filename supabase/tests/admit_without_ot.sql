@@ -61,4 +61,21 @@ do $$ begin
 end $$;
 reset role;
 
+-- intern admits with the Assigned PG picked, both ways the app admits (0029)
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000f6');
+insert into public.patients (institution_id, uhid, full_name, age_years, sex) select inst, 'AW-0003', 'Synthetic Intern PG Pick', 33, 'M' from aw;
+insert into public.patients (institution_id, uhid, full_name, age_years, sex) select inst, 'AW-0004', 'Synthetic Intern Direct', 61, 'F' from aw;
+select public.route_patient((select id from public.patients where uhid = 'AW-0003'), unit6, jsonb_build_object(
+  'admit', jsonb_build_object('ip_number', 'IP-AW-3', 'ward_id', ward,
+     'pg_person', (select id from public.unit_personnel where category in ('pg','senior_resident') order by full_name limit 1)))) from aw;
+select public.admit_patient_auto((select id from public.patients where uhid = 'AW-0004'), unit6, 'IP-AW-4', ward,
+  now(), 'elective', null, null, (select id from public.unit_personnel where category in ('pg','senior_resident') order by full_name limit 1)) from aw;
+do $$ begin
+  if (select pg_person_id from public.admissions where ip_number = 'IP-AW-3') is null then raise exception 'intern route admit lost the PG'; end if;
+  if (select pg_person_id from public.admissions where ip_number = 'IP-AW-4') is null then raise exception 'intern direct admit lost the PG'; end if;
+end $$;
+-- but changing the PG later is still assigning work
+select pg_temp.expect_error($q$update public.admissions set pg_person_id = null where ip_number = 'IP-AW-3'$q$, 'assign work');
+reset role;
+
 select 'ADMIT WITHOUT OT TESTS PASSED';
