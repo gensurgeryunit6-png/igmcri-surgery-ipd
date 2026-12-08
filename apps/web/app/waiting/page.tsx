@@ -67,7 +67,7 @@ function Waiting() {
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, UHID, IP, mobile or procedure" />
         <select value={sort} onChange={(e) => setSort(e.target.value)} style={{ width: 150 }} aria-label="Sort by">{Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>Sort: {v}</option>)}</select>
       </div>
-      {s.can('ot.prepare') && <Link className="btn teal" href={`/admit/?route=1&d=${service === 'minor' ? 'minor' : service === 'endoscopy' ? 'endoscopy' : 'major'}`}>+ Add patient to {service === 'minor' ? 'Minor OT' : service === 'endoscopy' ? 'Endoscopy' : 'Major OT'}</Link>}
+      {s.can('ot.book') && <Link className="btn teal" href={`/admit/?route=1&d=${service === 'minor' ? 'minor' : service === 'endoscopy' ? 'endoscopy' : 'major'}`}>+ Add patient to {service === 'minor' ? 'Minor OT' : service === 'endoscopy' ? 'Endoscopy' : 'Major OT'}</Link>}
       {err && <div className="msg err">{err}</div>}
       {live.error && <div className="msg err">{live.error}</div>}
       {live.data && rows.length === 0 && <p className="muted">No patients here.</p>}

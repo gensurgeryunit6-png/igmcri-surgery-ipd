@@ -299,8 +299,8 @@ select public.set_task_status((select id from public.care_tasks where descriptio
 select public.set_task_status((select id from public.care_tasks where description = 'Update OT register'), 'done');
 select pg_temp.expect_error($q$select public.set_task_status((select id from public.care_tasks where description = 'Update OT register'), 'verified')$q$, 'task.verify');
 select public.mark_investigation_collected((select id from public.investigations where name = 'USG abdomen'));
-select pg_temp.expect_error($q$insert into public.surgery_waitlist (patient_id, unit_id, list_type, planned_procedure)
-  select (select id from public.patients where uhid = 'TEST-0001'), unit6, 'minor', 'X' from ctx$q$, 'row-level security');
+-- interns may book (0030, tested in admit_without_ot.sql) but not make OT lists
+select pg_temp.expect_error($q$insert into public.ot_lists (unit_id) select unit6 from ctx$q$, 'row-level security');
 reset role;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000b2');
 select public.set_task_status((select id from public.care_tasks where description = 'Update OT register'), 'verified');

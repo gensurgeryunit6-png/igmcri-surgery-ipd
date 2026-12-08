@@ -74,7 +74,7 @@ function OpdVisit() {
       {saved && (
         <div className="card stack">
           <div className="msg ok">Visit saved · {DECISION[saved.decision]}</div>
-          {saved.decision === 'book' && !booked && s.can('ot.prepare') && (
+          {saved.decision === 'book' && !booked && s.can('ot.book') && (
             <BookingForm patientId={p.id} phone={p.phone} opdVisitId={saved.id} admissionId={admitted}
               diagnosis={saved.diagnosis} laterality={saved.laterality} onDone={() => { setBooked(true); load(); }} />
           )}

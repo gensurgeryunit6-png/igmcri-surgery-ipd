@@ -23,8 +23,8 @@ export function RouteForm({ patient, initial, ward: wardProp, hideWard, admitted
   const consultants = people.filter((x) => ['unit_chief', 'consultant', 'assistant_professor'].includes(x.category));
   const pgs = people.filter((x) => ['pg', 'senior_resident'].includes(x.category));
   const wards = useWardsFree(s.unit?.id);
-  // Interns can admit but not book OT or endoscopy; a PG adds those bookings.
-  const canBook = s.can('ot.prepare');
+  // Booking OT or endoscopy needs ot.book (interns included since Dec 8); making OT lists stays ot.prepare.
+  const canBook = s.can('ot.book');
   const canAdmit = s.can('ipd.write');
   const [dest, setDest] = useState<Set<Dest>>(new Set(initial.filter((d) =>
     d === 'admit' ? canAdmit && !admittedIp : canBook)));
