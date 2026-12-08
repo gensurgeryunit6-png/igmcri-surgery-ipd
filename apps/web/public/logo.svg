@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#12305a"/><g transform="translate(0.0 0.0) scale(1)"><circle cx="256" cy="226" r="148" fill="none" stroke="#14a3a1" stroke-width="20"/>
-<path d="M150 262c34 22 70 18 96-8M262 250c26-26 64-30 98-10" fill="none" stroke="#9fd9d6" stroke-width="10" stroke-dasharray="16 14" stroke-linecap="round"/>
-<path d="M176 306L312 170" stroke="#fff" stroke-width="22" stroke-linecap="round"/>
-<path d="M304 178l48-48c16 6 18 26 4 38l-40 24z" fill="#fff"/>
-<text x="256" y="452" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-weight="800" font-size="64" fill="#fff" letter-spacing="8">UNIT VI</text>
-</g></svg>
