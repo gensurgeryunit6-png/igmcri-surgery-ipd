@@ -51,7 +51,7 @@ export default function OtOverview() {
         return (
           <div key={sv.key} className="card stack" style={{ gap: 8 }}>
             <div className="spread"><div className="row" style={{ gap: 10, flexWrap: 'nowrap' }}><IconChip name={sv.icon} size={20} box={38} /><div><b>{sv.label}</b><div className="small muted">{sv.sub}</div></div></div>
-              {s.can('ot.prepare') && <Link className="small" href="/admit/">+ Book</Link>}</div>
+              {s.can('ot.book') && <Link className="small" href="/admit/">+ Book</Link>}</div>
             <div className="stages">
               <Link className={`stage${workup ? ' hot' : ''}`} href={sv.key === 'minor' || sv.key === 'endoscopy' ? sv.wait : '/preop/'}><b>{workup}</b><span>Work-up pending</span></Link>
               <Link className="stage" href={sv.wait}><b>{ready}</b><span>Ready to list</span></Link>

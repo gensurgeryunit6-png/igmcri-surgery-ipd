@@ -97,7 +97,7 @@ export default function MinorRegister() {
         <button className={view === 'done' ? 'on' : ''} onClick={() => setView('done')}>Completed</button>
         <button className={view === 'cancelled' ? 'on' : ''} onClick={() => setView('cancelled')}>Cancelled</button>
       </div>
-      {can && <Link className="btn teal" href="/admit/?route=1&d=minor">+ Add patient (inpatient or new local case)</Link>}
+      {s.can('ot.book') && <Link className="btn teal" href="/admit/?route=1&d=minor">+ Add patient (inpatient or new local case)</Link>}
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, UHID, IP number, procedure or site" />
       {view === 'listed' && (
         <div className="card stack" style={{ gap: 8 }}>

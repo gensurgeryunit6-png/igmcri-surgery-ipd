@@ -85,7 +85,7 @@ export default function EndoscopyPlanner() {
         {([['scheduled', `Scheduled · ${scheduled.length}`], ['waiting', `Waiting · ${waiting.length}`], ['calendar', 'Calendar'], ['print', 'Print list'], ['history', 'History']] as const).map(([k, l]) =>
           <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
       </div>
-      {can && tab !== 'history' && tab !== 'print' && <Link className="btn teal" href="/admit/?route=1&d=endoscopy">+ Add patient</Link>}
+      {s.can('ot.book') && tab !== 'history' && tab !== 'print' && <Link className="btn teal" href="/admit/?route=1&d=endoscopy">+ Add patient</Link>}
       {tab !== 'calendar' && tab !== 'print' && (
         <div className="row" style={{ flexWrap: 'nowrap', gap: 6 }}>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, UHID, IP, indication or PG" />

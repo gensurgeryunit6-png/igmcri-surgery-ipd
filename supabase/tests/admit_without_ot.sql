@@ -1,4 +1,4 @@
--- Admit form for people who cannot book OT (0028). Runs after intern_access.sql on the same database
+-- Admit form for interns (0028, 0029) and intern OT booking (0030). Runs after intern_access.sql on the same database
 -- (reuses intern@test …f6, PG …a1). Synthetic patients only.
 \set ON_ERROR_STOP on
 set client_min_messages = warning;
@@ -27,26 +27,39 @@ grant select on aw to authenticated;
 
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000f6');
 insert into public.patients (institution_id, uhid, full_name, age_years, sex) select inst, 'AW-0001', 'Synthetic Admit Only', 52, 'F' from aw;
--- intern admits with a Major OT booking ticked: admission saved, booking skipped
+-- intern admits with a Major OT booking ticked: admission and booking both saved (0030)
+update public.patients set phone = '9000000052' where uhid = 'AW-0001';
 create temp table aw_r as
 select public.route_patient((select id from public.patients where uhid = 'AW-0001'), unit6, jsonb_build_object(
   'admit', jsonb_build_object('ip_number', 'IP-AW-1', 'ward_id', ward, 'diagnosis', 'Synthetic cholelithiasis'),
   'bookings', jsonb_build_array(jsonb_build_object('list_type', 'major', 'planned_procedure', 'Lap cholecystectomy')))) r from aw;
 do $$ begin
   if not exists (select 1 from public.admissions where ip_number = 'IP-AW-1' and status = 'admitted') then raise exception 'intern admission not saved'; end if;
-  if ((select r from aw_r)->>'bookings_skipped')::int <> 1 then raise exception 'skipped booking not reported'; end if;
-  if jsonb_array_length((select r from aw_r)->'booking_ids') <> 0 then raise exception 'booking ids returned for intern'; end if;
+  if ((select r from aw_r)->>'bookings_skipped')::int <> 0 then raise exception 'intern booking skipped'; end if;
+  if jsonb_array_length((select r from aw_r)->'booking_ids') <> 1 then raise exception 'intern booking not saved'; end if;
 end $$;
 reset role;
 do $$ begin
-  if exists (select 1 from public.surgery_waitlist w join public.patients p on p.id = w.patient_id where p.uhid = 'AW-0001')
-  then raise exception 'intern booking was saved'; end if;
+  if (select count(*) from public.surgery_waitlist w join public.patients p on p.id = w.patient_id
+      where p.uhid = 'AW-0001' and w.admission_id is not null) <> 1 then raise exception 'intern booking not linked to admission'; end if;
 end $$;
--- booking alone, with no admission, is still refused for an intern
+-- an intern can book without admitting, from the route form and from the patient page's booking form
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000f6');
-select pg_temp.expect_error($q$select public.route_patient((select id from public.patients where uhid = 'AW-0001'), unit6,
-  '{"bookings": [{"list_type": "minor", "planned_procedure": "Excision"}]}') from aw$q$, 'ot.prepare');
+select public.route_patient((select id from public.patients where uhid = 'AW-0001'), unit6,
+  '{"bookings": [{"list_type": "minor", "planned_procedure": "Synthetic excision"}]}') from aw;
+insert into public.surgery_waitlist (patient_id, unit_id, list_type, planned_procedure)
+select id, (select unit6 from aw), 'endoscopy', 'UGI scopy' from public.patients where uhid = 'AW-0001';
+-- but still cannot edit bookings, make OT lists or put a booking on a list
+update public.surgery_waitlist set planned_procedure = 'Changed' where planned_procedure = 'Synthetic excision';  -- RLS: no rows
+select pg_temp.expect_error($q$insert into public.ot_lists (unit_id) select unit6 from aw$q$, 'row-level security');
 reset role;
+do $$ begin
+  if (select count(*) from public.surgery_waitlist w join public.patients p on p.id = w.patient_id where p.uhid = 'AW-0001') <> 3
+  then raise exception 'intern bookings missing'; end if;
+  if not exists (select 1 from public.surgery_waitlist where planned_procedure = 'Synthetic excision') then raise exception 'intern edited a booking'; end if;
+  if (select string_agg(role_code, ',' order by role_code) from public.role_permissions where permission_code = 'ot.prepare')
+     <> 'faculty,postgraduate,senior_resident,unit_chief' then raise exception 'ot.prepare roles changed'; end if;
+end $$;
 
 -- a PG still books together with the admission
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');

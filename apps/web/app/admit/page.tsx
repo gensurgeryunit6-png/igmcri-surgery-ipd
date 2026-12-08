@@ -37,8 +37,8 @@ function Admit() {
 
   const d = params.get('d') as Dest | null;
   // Someone who can only admit (an intern) starts with Admit ticked, since it is the only choice they have.
-  const initial: Dest[] = routeOnly ? (d ? [d] : (s.can('ipd.write') && !s.can('ot.prepare') ? ['admit'] : [])) : ['admit'];
-  if (!s.can('ipd.write') && !s.can('ot.prepare')) return <p className="muted">Your role can view patients but not admit or book them.</p>;
+  const initial: Dest[] = routeOnly ? (d ? [d] : (s.can('ipd.write') && !s.can('ot.book') ? ['admit'] : [])) : ['admit'];
+  if (!s.can('ipd.write') && !s.can('ot.book')) return <p className="muted">Your role can view patients but not admit or book them.</p>;
 
   return (
     <div className="stack">

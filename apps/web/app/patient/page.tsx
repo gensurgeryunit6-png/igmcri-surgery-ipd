@@ -447,7 +447,7 @@ function Surgeries({ admissionId, patient }: { admissionId: string | null; patie
             <span className="row" style={{ gap: 4 }}><span className={`badge ${b.preop_ready ? 'ok' : 'warn'}`}>{b.preop_ready ? 'Pre-op ready' : 'Pre-op due'}</span><span className="badge teal">{BOOKING_STATUS[b.status]}</span></span>
           </Link>
         ))}
-        {s.can('ot.prepare') && mode !== 'book' && <button className="ghost" onClick={() => setMode('book')}>Book a procedure</button>}
+        {s.can('ot.book') && mode !== 'book' && <button className="ghost" onClick={() => setMode('book')}>Book a procedure</button>}
         {open.length > 0 && <div className="small muted">Pre-op work-up is done on each booking (tap it), for Major OT, Minor OT and Endoscopy alike.</div>}
       </div>
       {mode === 'book' && <BookingForm patientId={patient.id} phone={patient.phone} admissionId={admissionId} onDone={() => { setMode(''); load(); }} onCancel={() => setMode('')} />}
